@@ -146,6 +146,16 @@
             <form id="subject-form" class="admin-inline-form"><input id="subject-new-name" type="text" maxlength="80" placeholder="Nouvelle matière" required><button class="primary-button compact-button" type="submit">Ajouter</button></form>
             <div id="subject-list" class="subject-list"></div><div id="subject-message" class="form-message" role="status"></div>
           </section>
+          <section class="admin-tools-panel" id="teacher-assignment-panel">
+            <div class="admin-users-heading"><div><div class="small-label">ORGANISATION DES CLASSES</div><h2>Affectation des professeurs</h2><p>Choisissez un professeur et une classe pour lui donner accès à cette classe.</p></div></div>
+            <form id="teacher-assignment-form" class="admin-inline-form">
+              <label for="assignment-teacher">Professeur</label><select id="assignment-teacher" required><option value="">Choisir un professeur</option></select>
+              <label for="assignment-class">Classe</label><select id="assignment-class" required><option value="">Choisir une classe</option></select>
+              <button class="primary-button compact-button" type="submit">Affecter</button>
+            </form>
+            <div id="teacher-assignment-message" class="form-message" role="status" aria-live="polite"></div>
+            <div id="teacher-assignment-list" class="subject-list"><p>Chargement des affectations…</p></div>
+          </section>
           <section class="admin-tools-panel">
             <div class="admin-users-heading"><div><div class="small-label">IMPORTATION</div><h2>Importation Excel en masse</h2><p>Colonnes : full_name, username, password, role, subjects (professeur) ou class_name, birth_date, gender (élève).</p></div></div>
             <div class="bulk-import-row"><input id="bulk-excel-file" type="file" accept=".xlsx,.xls,.csv"><button id="bulk-preview-button" type="button" class="secondary-button">Analyser le fichier</button></div>

@@ -411,8 +411,10 @@ async function openAdmin() {
   $("admin-view").hidden = false;
   setAdminMessage();
   await Promise.all([loadAdminClasses(), loadAdminUsers(), loadSubjectCatalog()]);
+  await loadTeacherAssignments();
 }
 
+let adminClassesCache = [];
 async function loadAdminClasses() {
   const select = $("new-user-class");
   select.replaceChildren();
@@ -427,13 +429,83 @@ async function loadAdminClasses() {
     setAdminMessage("Impossible de charger les classes. Vérifiez la migration SQL admin.", "error");
     return;
   }
+  adminClassesCache = data || [];
   (data || []).forEach(item => {
     const option = document.createElement("option");
     option.value = item.id;
     option.textContent = item.name;
     select.append(option);
   });
+  populateTeacherAssignmentSelects();
 }
+
+function populateTeacherAssignmentSelects() {
+  const teacherSelect = $("assignment-teacher");
+  const classSelect = $("assignment-class");
+  if (!teacherSelect || !classSelect) return;
+  const oldTeacher = teacherSelect.value, oldClass = classSelect.value;
+  teacherSelect.replaceChildren(new Option("Choisir un professeur", ""));
+  adminUsersCache.filter(u => u.role === "teacher" && !u.is_admin).forEach(user => teacherSelect.add(new Option(`${user.full_name || user.username} (@${user.username || ""})`, user.id)));
+  classSelect.replaceChildren(new Option("Choisir une classe", ""));
+  adminClassesCache.forEach(item => classSelect.add(new Option(item.name, item.id)));
+  if ([...teacherSelect.options].some(o => o.value === oldTeacher)) teacherSelect.value = oldTeacher;
+  if ([...classSelect.options].some(o => o.value === oldClass)) classSelect.value = oldClass;
+}
+
+function setTeacherAssignmentMessage(message="", type="") {
+  const el = $("teacher-assignment-message"); if (!el) return;
+  el.textContent = message; el.className = `form-message ${type}`.trim();
+}
+
+async function loadTeacherAssignments() {
+  if (currentUser?.isAdmin !== true) return;
+  populateTeacherAssignmentSelects();
+  const list = $("teacher-assignment-list");
+  list.textContent = "Chargement des affectations…";
+  const { data, error } = await supabaseClient.from("teacher_class_access").select("teacher_id,class_id");
+  if (error) {
+    console.error("Affectations professeurs :", error);
+    list.textContent = "Impossible de charger les affectations. Vérifiez SQL_V30_TEACHER_ASSIGNMENTS.sql.";
+    setTeacherAssignmentMessage("Lecture refusée par Supabase (RLS).", "error");
+    return;
+  }
+  list.replaceChildren();
+  const rows = data || [];
+  if (!rows.length) { list.textContent = "Aucun professeur n’est encore affecté à une classe."; return; }
+  rows.forEach(row => {
+    const teacher = adminUsersCache.find(u => u.id === row.teacher_id);
+    const cls = adminClassesCache.find(c => c.id === row.class_id);
+    const line = document.createElement("div"); line.className = "subject-chip";
+    const label = document.createElement("span"); label.textContent = `${teacher?.full_name || "Professeur inconnu"} — ${cls?.name || "Classe inconnue"}`;
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "danger-button"; remove.textContent = "Retirer";
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Retirer ${teacher?.full_name || "ce professeur"} de ${cls?.name || "cette classe"} ?`)) return;
+      remove.disabled = true;
+      const { error: deleteError } = await supabaseClient.from("teacher_class_access").delete().eq("teacher_id", row.teacher_id).eq("class_id", row.class_id);
+      if (deleteError) { remove.disabled = false; setTeacherAssignmentMessage("Impossible de retirer cette affectation. Vérifiez les droits SQL.", "error"); console.error(deleteError); return; }
+      setTeacherAssignmentMessage("Affectation retirée.", "success"); await loadTeacherAssignments();
+    });
+    line.append(label, remove); list.append(line);
+  });
+}
+
+$("teacher-assignment-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (currentUser?.isAdmin !== true) return;
+  const teacher_id = $("assignment-teacher").value;
+  const class_id = $("assignment-class").value;
+  if (!teacher_id || !class_id) return;
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true; setTeacherAssignmentMessage();
+  const { data: existing, error: checkError } = await supabaseClient.from("teacher_class_access").select("teacher_id").eq("teacher_id", teacher_id).eq("class_id", class_id).limit(1);
+  if (checkError) { button.disabled = false; setTeacherAssignmentMessage("Impossible de vérifier cette affectation. Vérifiez les droits SQL.", "error"); return; }
+  if (existing?.length) { button.disabled = false; setTeacherAssignmentMessage("Ce professeur est déjà affecté à cette classe.", "error"); return; }
+  const { error } = await supabaseClient.from("teacher_class_access").insert({ teacher_id, class_id });
+  button.disabled = false;
+  if (error) { console.error("Affectation professeur :", error); setTeacherAssignmentMessage("Affectation refusée. Vérifiez SQL_V30_TEACHER_ASSIGNMENTS.sql.", "error"); return; }
+  setTeacherAssignmentMessage("Professeur affecté à la classe avec succès.", "success");
+  await loadTeacherAssignments();
+});
 
 
 function calculateAge(dateValue) {
@@ -721,6 +793,8 @@ async function loadAdminUsers() {
   $("admin-count-teachers").textContent = String(adminUsersCache.filter(x => x.role === "teacher").length);
   $("admin-count-students").textContent = String(adminUsersCache.filter(x => x.role === "student").length);
   renderAdminUsers();
+  populateTeacherAssignmentSelects();
+  if ($("teacher-assignment-list")) await loadTeacherAssignments();
 }
 $("admin-refresh-users")?.addEventListener("click", loadAdminUsers);
 $("admin-user-search")?.addEventListener("input", renderAdminUsers);
