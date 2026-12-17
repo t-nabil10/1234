@@ -670,15 +670,15 @@ function renderAdminUsers() {
       const changes = { full_name, username };
       if (user.role === "teacher") changes.subjects = Array.from(subjectsInput.selectedOptions).map(option => option.value);
       else { changes.birth_date = birthInput.value || null; changes.gender = genderInput.value || null; }
-      const { error } = await supabaseClient.from("profiles").update(changes).eq("id", user.id);
+      const result = await invokeManageUser({ action: "update_profile", user_id: user.id, full_name, subjects: changes.subjects, birth_date: changes.birth_date, gender: changes.gender });
       save.disabled = false; save.textContent = "Enregistrer";
-      if (error) {
-        console.error("Modification du profil :", error);
-        setAdminUsersMessage("Modification refusée. Vérifiez la politique SQL admin_profiles_update.", "error");
+      if (result.error) {
+        console.error("Modification du profil :", result.error);
+        setAdminUsersMessage(`Modification impossible : ${result.error}`, "error");
         return;
       }
       Object.assign(user, changes); name.textContent = full_name;
-      setAdminUsersMessage("Informations du compte mises à jour.", "success");
+      setAdminUsersMessage("Informations du compte mises à jour et enregistrées.", "success");
       renderAdminUsers();
     });
     card.append(edit);

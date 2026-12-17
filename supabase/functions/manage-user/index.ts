@@ -25,11 +25,11 @@ Deno.serve(async (req) => {
   if (callerErr) return json({ error: "Vérification Admin impossible." }, 500);
   if (caller?.role !== "teacher" || caller?.is_admin !== true) return json({ error: "Accès réservé à l’administrateur." }, 403);
 
-  let body: { action?: string; user_id?: string; password?: string; username?: string };
+  let body: { action?: string; user_id?: string; password?: string; username?: string; full_name?: string; subjects?: string[]; birth_date?: string | null; gender?: string | null };
   try { body = await req.json(); } catch { return json({ error: "Requête invalide." }, 400); }
   const action = body.action;
   const userId = String(body.user_id || "");
-  if (!["delete", "suspend", "restore", "password", "update_username"].includes(String(action)) || !userId) return json({ error: "Action ou identifiant invalide." }, 400);
+  if (!["delete", "suspend", "restore", "password", "update_username", "update_profile"].includes(String(action)) || !userId) return json({ error: "Action ou identifiant invalide." }, 400);
   if (userId === auth.user.id) return json({ error: "Vous ne pouvez pas modifier ou supprimer votre propre compte." }, 400);
 
   const { data: target, error: targetErr } = await admin.from("profiles")
@@ -54,6 +54,32 @@ Deno.serve(async (req) => {
     }
     return json({ success: true, action, user_id: userId, username });
   }
+  if (action === "update_profile") {
+    const full_name = String(body.full_name || "").trim();
+    if (!full_name || full_name.length > 100) return json({ error: "Le nom complet est obligatoire (100 caractères maximum)." }, 400);
+    const updates: Record<string, unknown> = { full_name };
+    if (target.role === "teacher") {
+      if (!Array.isArray(body.subjects) || body.subjects.length > 30 || body.subjects.some((x) => typeof x !== "string" || !x.trim() || x.length > 80)) {
+        return json({ error: "La liste des matières est invalide." }, 400);
+      }
+      updates.subjects = [...new Set(body.subjects.map((x) => x.trim()))];
+    } else if (target.role === "student") {
+      const birthDate = body.birth_date == null || body.birth_date === "" ? null : String(body.birth_date);
+      if (birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || Number.isNaN(Date.parse(`${birthDate}T00:00:00Z`)) || birthDate > new Date().toISOString().slice(0, 10))) {
+        return json({ error: "La date de naissance est invalide." }, 400);
+      }
+      const gender = body.gender == null || body.gender === "" ? null : String(body.gender);
+      if (gender !== null && !["male", "female"].includes(gender)) return json({ error: "Le genre est invalide." }, 400);
+      updates.birth_date = birthDate;
+      updates.gender = gender;
+    } else {
+      return json({ error: "Type de compte non pris en charge." }, 400);
+    }
+    const { error: profileUpdateErr } = await admin.from("profiles").update(updates).eq("id", userId);
+    if (profileUpdateErr) return json({ error: "Enregistrement du profil impossible : " + profileUpdateErr.message }, 500);
+    return json({ success: true, action, user_id: userId, profile: updates });
+  }
+
   if (action === "password") {
     const password = String(body.password || "");
     if (password.length < 8 || password.length > 72) return json({ error: "Le mot de passe doit contenir entre 8 et 72 caractères." }, 400);
