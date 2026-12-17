@@ -46,3 +46,10 @@ IMPORTANT
 - Le SQL_admin_username_auth.sql inclus est conservé comme référence, mais ne le relancez pas si les colonnes et policies ont déjà été créées.
 - La création d'élève ajoute une ligne enrollments avec class_id, student_id et status='active'.
 - Si une erreur survient, lire le message retourné par l'Edge Function / Invocations.
+
+
+Mise à jour sécurité classes :
+- Exécuter SQL_ADMIN_ONLY_CREATE_CLASSES.sql dans Supabase SQL Editor.
+- Seul le profil role=teacher ET is_admin=true peut créer une classe.
+- Les professeurs ordinaires peuvent consulter les classes auxquelles ils ont accès, sans boutons de création/modification dans l'interface.
+- EduClass est actuellement une application monopage (SPA) : les vues changent sans changer l'URL. Les modules non encore développés restent indisponibles.

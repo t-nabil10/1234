@@ -36,7 +36,7 @@ function roleLabel(role, isAdmin = false) {
 
 function modulesForRole(role, isAdmin = false) {
   const modules = role === "teacher" ? [
-    ["▦", "Mes classes", "Créer et gérer vos classes"],
+    ["▦", "Mes classes", "Consulter les classes qui vous sont attribuées"],
     ["▤", "Cours et leçons", "Publier vos contenus pédagogiques"],
     ["✓", "Devoirs", "Préparer et suivre les devoirs"],
     ["◷", "Présences", "Gérer les absences"],
@@ -110,10 +110,17 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(value));
 }
 function openClasses() {
+  if (!currentUser || currentUser.role !== "teacher") return;
   $("admin-view").hidden = true;
   $("module-grid").hidden = true;
   $("classes-view").hidden = false;
   $("class-detail-view").hidden = true;
+  const canManageClasses = currentUser?.isAdmin === true;
+  $("create-class-open").hidden = !canManageClasses;
+  $("create-class-empty").hidden = !canManageClasses;
+  $("classes-view").querySelector(".classes-heading p").textContent = canManageClasses
+    ? "Créez les classes et suivez les inscriptions de vos élèves."
+    : "Consultez les classes auxquelles l’administrateur vous a donné accès.";
   loadClasses();
 }
 function backToDashboard() {
@@ -159,13 +166,15 @@ async function loadClasses() {
       <h3>${escapeHtml(item.name)}</h3>
       <p class="class-description">${escapeHtml(item.description || "Aucune description renseignée.")}</p>
       <div class="class-meta"><span>♧ ${counts[item.id] || 0} élève(s)</span><span>Créée le ${formatDate(item.created_at)}</span></div>
-      <div class="class-card-actions"><button type="button" class="secondary-button detail-class">Voir la classe</button><button type="button" class="more-button" aria-label="Modifier la classe">✎</button></div>`;
+      <div class="class-card-actions"><button type="button" class="secondary-button detail-class">Voir la classe</button>${currentUser?.isAdmin ? '<button type="button" class="more-button" aria-label="Modifier la classe">✎</button>' : ''}</div>`;
     card.querySelector(".detail-class").addEventListener("click", () => openClassDetails(item.id));
-    card.querySelector(".more-button").addEventListener("click", () => openEditClass(item));
+    const editButton = card.querySelector(".more-button");
+    if (editButton && currentUser?.isAdmin) editButton.addEventListener("click", () => openEditClass(item));
     list.append(card);
   });
 }
 function openCreateClass() {
+  if (currentUser?.isAdmin !== true) return;
   editingClassId = null;
   $("class-modal-title").textContent = "Créer une classe";
   $("class-save").querySelector("span").textContent = "Créer la classe";
@@ -176,6 +185,7 @@ function openCreateClass() {
   $("class-name").focus();
 }
 function openEditClass(item) {
+  if (currentUser?.isAdmin !== true) return;
   editingClassId = item.id;
   $("class-modal-title").textContent = "Modifier la classe";
   $("class-save").querySelector("span").textContent = "Enregistrer";
@@ -187,6 +197,10 @@ function openEditClass(item) {
 function closeClassModal() { $("class-modal").hidden = true; }
 async function saveClass(event) {
   event.preventDefault();
+  if (currentUser?.isAdmin !== true) {
+    closeClassModal();
+    return;
+  }
   const name = $("class-name").value.trim();
   const description = $("class-description").value.trim();
   if (!name) return showClassFormMessage("Veuillez saisir le nom de la classe.", "error");
