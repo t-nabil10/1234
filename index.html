@@ -139,6 +139,22 @@
             <button id="admin-create-button" class="primary-button" type="submit"><span>Créer le compte</span><span aria-hidden="true">→</span></button>
           </form>
           <div class="notice-card"><div class="notice-symbol">🔐</div><div><strong>Identifiants de connexion</strong><p>Le professeur ou l’élève se connectera avec son nom d’utilisateur et le mot de passe que vous lui communiquez. Conservez ces identifiants en lieu sûr.</p></div></div>
+
+          <div class="admin-users-heading">
+            <div><div class="small-label">GESTION DES COMPTES</div><h2>Utilisateurs EduClass</h2><p>Consultez les comptes et modifiez les noms affichés.</p></div>
+            <button id="admin-refresh-users" class="secondary-button" type="button">↻ Actualiser</button>
+          </div>
+          <div class="admin-stats" aria-live="polite">
+            <article><span>Total comptes</span><strong id="admin-count-all">—</strong></article>
+            <article><span>Professeurs</span><strong id="admin-count-teachers">—</strong></article>
+            <article><span>Élèves</span><strong id="admin-count-students">—</strong></article>
+          </div>
+          <div class="admin-user-filters">
+            <input id="admin-user-search" type="search" placeholder="Rechercher par nom ou identifiant…" aria-label="Rechercher un compte">
+            <select id="admin-user-role-filter" aria-label="Filtrer par rôle"><option value="all">Tous les comptes</option><option value="teacher">Professeurs</option><option value="student">Élèves</option></select>
+          </div>
+          <div id="admin-users-message" class="form-message" role="status" aria-live="polite"></div>
+          <div id="admin-users-list" class="admin-users-list"><div class="classes-loading"><span>Chargement des comptes…</span></div></div>
         </section>
 
         <div id="class-modal" class="modal-backdrop" hidden>

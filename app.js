@@ -408,7 +408,7 @@ async function openAdmin() {
   $("student-space-view").hidden = true;
   $("admin-view").hidden = false;
   setAdminMessage();
-  await loadAdminClasses();
+  await Promise.all([loadAdminClasses(), loadAdminUsers()]);
 }
 
 async function loadAdminClasses() {
@@ -432,6 +432,90 @@ async function loadAdminClasses() {
     select.append(option);
   });
 }
+
+
+let adminUsersCache = [];
+function setAdminUsersMessage(message = "", type = "") {
+  const el = $("admin-users-message");
+  if (!el) return;
+  el.textContent = message;
+  el.className = `form-message ${type}`.trim();
+}
+function renderAdminUsers() {
+  const list = $("admin-users-list");
+  if (!list) return;
+  const query = ($("admin-user-search")?.value || "").trim().toLocaleLowerCase("fr");
+  const role = $("admin-user-role-filter")?.value || "all";
+  const filtered = adminUsersCache.filter(user => {
+    const matchesRole = role === "all" || user.role === role;
+    const haystack = `${user.full_name || ""} ${user.username || ""}`.toLocaleLowerCase("fr");
+    return matchesRole && haystack.includes(query);
+  });
+  list.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.innerHTML = "<h3>Aucun compte trouvé</h3><p>Modifiez votre recherche ou créez un nouveau compte.</p>";
+    list.append(empty);
+    return;
+  }
+  filtered.forEach(user => {
+    const card = document.createElement("article");
+    card.className = "admin-user-card";
+    const top = document.createElement("div"); top.className = "admin-user-top";
+    const identity = document.createElement("div");
+    const name = document.createElement("strong"); name.className = "admin-user-name"; name.textContent = user.full_name || "Nom non renseigné";
+    const username = document.createElement("span"); username.className = "admin-user-username"; username.textContent = user.username ? `@${user.username}` : "Identifiant non renseigné";
+    identity.append(name, username);
+    const roleBadge = document.createElement("span"); roleBadge.className = `admin-role-badge ${user.role}`; roleBadge.textContent = user.role === "teacher" ? (user.is_admin ? "Administrateur" : "Professeur") : "Élève";
+    top.append(identity, roleBadge); card.append(top);
+    const edit = document.createElement("form"); edit.className = "admin-user-edit";
+    const label = document.createElement("label"); label.textContent = "Nom complet";
+    const input = document.createElement("input"); input.type = "text"; input.maxLength = 100; input.required = true; input.value = user.full_name || ""; input.setAttribute("aria-label", `Nom complet de ${user.username || user.id}`);
+    const save = document.createElement("button"); save.type = "submit"; save.className = "secondary-button"; save.textContent = "Enregistrer";
+    label.append(input); edit.append(label, save);
+    edit.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (currentUser?.isAdmin !== true) return;
+      const full_name = input.value.trim();
+      if (!full_name) { setAdminUsersMessage("Le nom complet est obligatoire.", "error"); return; }
+      save.disabled = true; save.textContent = "Enregistrement…";
+      const { error } = await supabaseClient.from("profiles").update({ full_name }).eq("id", user.id);
+      save.disabled = false; save.textContent = "Enregistrer";
+      if (error) {
+        console.error("Modification du profil :", error);
+        setAdminUsersMessage("Modification refusée. Vérifiez la politique SQL admin_profiles_update.", "error");
+        return;
+      }
+      user.full_name = full_name; name.textContent = full_name;
+      setAdminUsersMessage("Nom du compte mis à jour.", "success");
+    });
+    card.append(edit); list.append(card);
+  });
+}
+async function loadAdminUsers() {
+  if (currentUser?.isAdmin !== true) return;
+  const list = $("admin-users-list");
+  if (list) list.innerHTML = '<div class="classes-loading"><span>Chargement des comptes…</span></div>';
+  setAdminUsersMessage();
+  const { data, error } = await supabaseClient.from("profiles")
+    .select("id,full_name,role,username,is_admin")
+    .in("role", ["teacher", "student"]).order("role").order("full_name");
+  if (error) {
+    console.error("Chargement des comptes :", error);
+    if (list) list.textContent = "Impossible de charger les comptes. Vérifiez la politique profiles_select_admin.";
+    setAdminUsersMessage("Erreur de chargement des comptes.", "error");
+    return;
+  }
+  adminUsersCache = data || [];
+  $("admin-count-all").textContent = String(adminUsersCache.length);
+  $("admin-count-teachers").textContent = String(adminUsersCache.filter(x => x.role === "teacher").length);
+  $("admin-count-students").textContent = String(adminUsersCache.filter(x => x.role === "student").length);
+  renderAdminUsers();
+}
+$("admin-refresh-users")?.addEventListener("click", loadAdminUsers);
+$("admin-user-search")?.addEventListener("input", renderAdminUsers);
+$("admin-user-role-filter")?.addEventListener("change", renderAdminUsers);
 
 $("new-user-role").addEventListener("change", () => {
   const isStudent = $("new-user-role").value === "student";
@@ -482,7 +566,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   $("admin-create-user-form").reset();
   $("new-user-class-wrap").hidden = false;
   $("new-user-class").required = true;
-  await loadAdminClasses();
+  await Promise.all([loadAdminClasses(), loadAdminUsers()]);
 });
 
 async function loadProfile(user) {

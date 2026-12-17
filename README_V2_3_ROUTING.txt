@@ -32,3 +32,27 @@ Sécurité
 
 Vérification effectuée : node --check app.js (syntaxe JavaScript).
 La connexion réelle à Supabase et les tests multi-comptes doivent être validés après déploiement.
+
+
+MISE À JOUR V2.4 — ADMINISTRATION DES COMPTES
+
+La page Administration comprend maintenant :
+- Création de comptes professeur et élève (Edge Function create-user existante).
+- Liste des comptes avec compteurs total / professeurs / élèves.
+- Recherche par nom complet ou nom d'utilisateur.
+- Filtre par rôle.
+- Modification du nom complet affiché d'un compte.
+- Actualisation de la liste après création et à la demande.
+
+SQL À EXÉCUTER
+- Exécuter SQL_ADMIN_USERS_MANAGEMENT.sql dans Supabase SQL Editor.
+- Cette migration autorise l'Admin à modifier uniquement full_name.
+- Le trigger protect_admin_and_username continue de protéger username et is_admin.
+- Aucun mot de passe ni clé service_role n'est exposé au navigateur.
+
+Limite volontaire de cette version : suppression de comptes et réinitialisation de mot de passe
+ne sont pas proposées dans l'interface, car ces opérations doivent passer par une Edge Function
+serveur utilisant service_role. Elles ne doivent jamais être exécutées directement depuis le navigateur.
+
+Vérifications locales : node --check app.js. Connexion réelle, droits RLS et Edge Function
+à vérifier après déploiement dans le projet Supabase.
