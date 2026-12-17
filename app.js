@@ -246,13 +246,13 @@ async function loadLessons() {
 }
 async function openLessonReader(lesson) {
   const panel = $("lesson-reader"); panel.hidden = false; panel.innerHTML = '<p>Chargement du contenu…</p>';
-  const { data: pages, error } = await supabaseClient.from("lesson_pages").select("id,title,content,sort_order,is_published,file_path").eq("lesson_id", lesson.id).order("sort_order", {ascending:true});
+  const { data: pages, error } = await supabaseClient.from("lesson_pages").select("id,title,position,content_type,content_html,is_published,file_path").eq("lesson_id", lesson.id).order("position", {ascending:true});
   if (error) { panel.innerHTML = '<p class="form-message error">Impossible de charger les pages de cette leçon. Vérifiez les droits RLS sur lesson_pages.</p>'; return; }
   const visiblePages = currentUser.role === "teacher" ? (pages || []) : (pages || []).filter(p => p.is_published === true);
   panel.innerHTML = `<div class="admin-users-heading"><div><div class="small-label">${escapeHtml(lesson.subject || "COURS")}</div><h2>${escapeHtml(lesson.title)}</h2><p>${escapeHtml(lesson.description || "")}</p></div><button id="lesson-reader-close" class="secondary-button" type="button">Fermer</button></div>`;
   panel.querySelector("#lesson-reader-close").addEventListener("click", () => { panel.hidden = true; });
   if (!visiblePages.length) { const p = document.createElement("p"); p.textContent = "Aucune page publiée pour le moment."; panel.append(p); }
-  visiblePages.forEach((page, i) => { const article = document.createElement("article"); article.className = "lesson-page-card"; const h = document.createElement("h3"); h.textContent = page.title || `Page ${i+1}`; const body = document.createElement("div"); body.className = "lesson-page-content"; body.textContent = page.content || ""; article.append(h, body); panel.append(article); });
+  visiblePages.forEach((page, i) => { const article = document.createElement("article"); article.className = "lesson-page-card"; const h = document.createElement("h3"); h.textContent = page.title || `Page ${i+1}`; const body = document.createElement("div"); body.className = "lesson-page-content"; body.textContent = page.content_html || ""; article.append(h, body); panel.append(article); });
 }
 async function createLesson(event) {
   event.preventDefault(); if (currentUser?.role !== "teacher") return;
@@ -260,9 +260,9 @@ async function createLesson(event) {
   if (!class_id || !title || !content) { setLessonsMessage("Choisissez une classe et renseignez le titre et le contenu.", "error"); return; }
   const publish = $("lesson-publish").checked;
   setLessonsMessage("Enregistrement de la leçon…");
-  const { data: lesson, error } = await supabaseClient.from("lessons").insert({class_id, teacher_id:currentUser.id, title, description:$ ("lesson-description").value.trim(), subject:$ ("lesson-subject").value.trim() || null, status:publish ? "published" : "draft"}).select("id").single();
+  const { data: lesson, error } = await supabaseClient.from("lessons").insert({class_id, teacher_id:currentUser.id, title, description:$("lesson-description").value.trim(), subject:$("lesson-subject").value.trim() || null, status:publish ? "published" : "draft"}).select("id").single();
   if (error) { console.error(error); setLessonsMessage(`Création impossible : ${error.message}`, "error"); return; }
-  const { error: pageError } = await supabaseClient.from("lesson_pages").insert({lesson_id:lesson.id, title:"Page 1", content, sort_order:1, is_published:publish});
+  const { error: pageError } = await supabaseClient.from("lesson_pages").insert({lesson_id:lesson.id, title:"Page 1", position:1, content_type:"text", content_html:content, is_published:publish});
   if (pageError) { console.error(pageError); setLessonsMessage(`La leçon a été créée, mais sa première page n’a pas pu être enregistrée : ${pageError.message}`, "error"); return; }
   $("lesson-create-form").reset(); setLessonsMessage(publish ? "Leçon créée et publiée avec succès." : "Leçon enregistrée comme brouillon.", "success"); await loadLessons();
 }
