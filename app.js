@@ -139,6 +139,8 @@ function renderDashboard(profile, email) {
 }
 
 let currentUser = null;
+let suspensionCheckTimer = null;
+let suspensionCheckRunning = false;
 let currentClasses = [];
 let editingClassId = null;
 
@@ -618,7 +620,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
 async function loadProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, full_name, role, avatar_url, is_admin, username")
+    .select("id, full_name, role, avatar_url, is_admin, username, is_suspended")
     .eq("id", user.id)
     .single();
 
@@ -629,7 +631,37 @@ async function loadProfile(user) {
   if (!data || !["teacher", "student"].includes(data.role)) {
     throw new Error("Profil EduClass invalide ou rôle non autorisé.");
   }
+  if (data.role === "student" && data.is_suspended === true) {
+    throw new Error("Votre compte a été suspendu par l’administrateur. Contactez votre établissement.");
+  }
   return data;
+}
+
+function startSuspensionMonitor(userId) {
+  if (suspensionCheckTimer) clearInterval(suspensionCheckTimer);
+  if (!userId) return;
+  suspensionCheckTimer = setInterval(async () => {
+    if (suspensionCheckRunning || currentUser?.role !== "student" || currentUser?.id !== userId) return;
+    suspensionCheckRunning = true;
+    try {
+      const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("is_suspended")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!error && data?.is_suspended === true) {
+        clearInterval(suspensionCheckTimer);
+        suspensionCheckTimer = null;
+        await supabaseClient.auth.signOut();
+        showView("auth");
+        showMessage("Votre compte a été suspendu par l’administrateur. Contactez votre établissement.", "error");
+      }
+    } catch (error) {
+      console.warn("Vérification du statut du compte impossible :", error);
+    } finally {
+      suspensionCheckRunning = false;
+    }
+  }, 5000);
 }
 
 async function enterApp(session) {
@@ -649,6 +681,8 @@ async function enterApp(session) {
       }
     }
     renderDashboard(profile, session.user.email);
+    if (profile.role === "student") startSuspensionMonitor(profile.id);
+    else if (suspensionCheckTimer) { clearInterval(suspensionCheckTimer); suspensionCheckTimer = null; }
     showView("dashboard");
     routingReady = true;
     await applyCurrentRoute();
@@ -750,6 +784,7 @@ async function initializeApp() {
 
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
+    if (suspensionCheckTimer) { clearInterval(suspensionCheckTimer); suspensionCheckTimer = null; }
     routingReady = false;
     currentUser = null;
     showView("auth");
