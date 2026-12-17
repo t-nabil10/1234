@@ -395,8 +395,18 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   button.querySelector("span:first-child").textContent = "Création…";
   setAdminMessage();
+  // Envoyer explicitement le JWT de la session Admin à l’Edge Function.
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (sessionError || !accessToken) {
+    button.disabled = false;
+    button.querySelector("span:first-child").textContent = "Créer le compte";
+    setAdminMessage("Session expirée. Déconnectez-vous puis reconnectez-vous.", "error");
+    return;
+  }
   const { data, error } = await supabaseClient.functions.invoke("create-user", {
-    body: { role, full_name, username, password, class_id }
+    body: { role, full_name, username, password, class_id },
+    headers: { Authorization: `Bearer ${accessToken}` }
   });
   button.disabled = false;
   button.querySelector("span:first-child").textContent = "Créer le compte";

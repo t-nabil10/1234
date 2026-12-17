@@ -38,10 +38,14 @@ Deno.serve(async (req) => {
     .from("profiles")
     .select("is_admin,role")
     .eq("id", authData.user.id)
-    .single();
+    .maybeSingle();
 
-  if (callerError || (callerProfile?.is_admin !== true || callerProfile?.role !== "teacher")) {
-    return json({ error: "Seul l’administrateur peut créer des comptes." }, 403);
+  if (callerError) {
+    console.error("Lecture du profil Admin:", callerError.message);
+    return json({ error: "Impossible de vérifier le profil administrateur." }, 500);
+  }
+  if (!callerProfile || callerProfile.is_admin !== true || callerProfile.role !== "teacher") {
+    return json({ error: "Accès refusé : connectez-vous avec le compte Admin." }, 403);
   }
 
   let body: { role?: string; full_name?: string; username?: string; password?: string; class_id?: string | null };
@@ -76,6 +80,18 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Vérification préalable pour retourner un message clair en cas de doublon.
+  const { data: existingUsername, error: usernameCheckError } = await adminClient
+    .from("profiles")
+    .select("id")
+    .ilike("username", username)
+    .limit(1);
+  if (usernameCheckError) {
+    console.error("Vérification username:", usernameCheckError.message);
+    return json({ error: "Impossible de vérifier le nom utilisateur. Vérifiez la colonne profiles.username." }, 500);
+  }
+  if (existingUsername?.length) return json({ error: "Ce nom d’utilisateur est déjà utilisé." }, 409);
+
   // Adresse technique interne uniquement : aucun e-mail personnel n'est demandé.
   const internalEmail = `${username}@educlass.invalid`;
   const { data: created, error: createError } = await adminClient.auth.admin.createUser({
@@ -89,7 +105,8 @@ Deno.serve(async (req) => {
     const message = createError?.message || "Création du compte impossible.";
     const friendly = /already|registered|exists/i.test(message)
       ? "Ce nom d’utilisateur est déjà utilisé. Choisissez-en un autre."
-      : "Impossible de créer ce compte. Vérifiez les informations et réessayez.";
+      : "Création Auth impossible : " + message;
+    console.error("Création Auth:", message);
     return json({ error: friendly }, 400);
   }
 
@@ -102,7 +119,7 @@ Deno.serve(async (req) => {
   if (profileError) {
     await adminClient.auth.admin.deleteUser(userId);
     console.error("Mise à jour du profil échouée:", profileError.message);
-    return json({ error: "Le profil n’a pas pu être finalisé. Aucun compte incomplet n’a été conservé." }, 500);
+    return json({ error: "Échec profiles: " + profileError.message }, 500);
   }
 
   if (role === "student") {
@@ -113,7 +130,7 @@ Deno.serve(async (req) => {
     if (enrollmentError) {
       await adminClient.auth.admin.deleteUser(userId);
       console.error("Affectation de l’élève échouée:", enrollmentError.message);
-      return json({ error: "L’élève n’a pas pu être affecté à cette classe. Aucun compte incomplet n’a été conservé." }, 500);
+      return json({ error: "Échec enrollments: " + enrollmentError.message }, 500);
     }
   }
 
