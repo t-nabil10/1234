@@ -25,18 +25,42 @@ Deno.serve(async (req) => {
   if (callerErr) return json({ error: "Vérification Admin impossible." }, 500);
   if (caller?.role !== "teacher" || caller?.is_admin !== true) return json({ error: "Accès réservé à l’administrateur." }, 403);
 
-  let body: { action?: string; user_id?: string };
+  let body: { action?: string; user_id?: string; password?: string; username?: string };
   try { body = await req.json(); } catch { return json({ error: "Requête invalide." }, 400); }
   const action = body.action;
   const userId = String(body.user_id || "");
-  if (!["delete", "suspend", "restore"].includes(String(action)) || !userId) return json({ error: "Action ou identifiant invalide." }, 400);
+  if (!["delete", "suspend", "restore", "password", "update_username"].includes(String(action)) || !userId) return json({ error: "Action ou identifiant invalide." }, 400);
   if (userId === auth.user.id) return json({ error: "Vous ne pouvez pas modifier ou supprimer votre propre compte." }, 400);
 
   const { data: target, error: targetErr } = await admin.from("profiles")
     .select("id,role,is_admin,is_suspended,full_name,username").eq("id", userId).maybeSingle();
   if (targetErr) return json({ error: "Lecture du compte cible impossible." }, 500);
   if (!target) return json({ error: "Compte introuvable." }, 404);
-  if (target.is_admin === true) return json({ error: "Un compte administrateur ne peut pas être supprimé ou suspendu depuis cette page." }, 403);
+  if (target.is_admin === true) return json({ error: "Un compte administrateur ne peut pas être modifié depuis cette page." }, 403);
+  if (action === "update_username") {
+    const username = String(body.username || "").trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) return json({ error: "Nom d’utilisateur invalide (3 à 30 caractères)." }, 400);
+    const { data: duplicate, error: duplicateErr } = await admin.from("profiles").select("id").ilike("username", username).neq("id", userId).limit(1);
+    if (duplicateErr) return json({ error: "Vérification du nom d’utilisateur impossible." }, 500);
+    if (duplicate?.length) return json({ error: "Ce nom d’utilisateur est déjà utilisé." }, 409);
+    const oldEmail = `${String(target.username || "").toLowerCase()}@educlass.invalid`;
+    const newEmail = `${username}@educlass.invalid`;
+    const { error: authUpdateErr } = await admin.auth.admin.updateUserById(userId, { email: newEmail, email_confirm: true });
+    if (authUpdateErr) return json({ error: "Modification du nom d’utilisateur impossible : " + authUpdateErr.message }, 400);
+    const { error: profileUpdateErr } = await admin.from("profiles").update({ username }).eq("id", userId);
+    if (profileUpdateErr) {
+      await admin.auth.admin.updateUserById(userId, { email: oldEmail, email_confirm: true });
+      return json({ error: "Mise à jour du profil impossible : " + profileUpdateErr.message }, 500);
+    }
+    return json({ success: true, action, user_id: userId, username });
+  }
+  if (action === "password") {
+    const password = String(body.password || "");
+    if (password.length < 8 || password.length > 72) return json({ error: "Le mot de passe doit contenir entre 8 et 72 caractères." }, 400);
+    const { error: passwordErr } = await admin.auth.admin.updateUserById(userId, { password });
+    if (passwordErr) return json({ error: "Modification du mot de passe impossible : " + passwordErr.message }, 400);
+    return json({ success: true, action, user_id: userId });
+  }
   if (action === "suspend" || action === "restore") {
     if (target.role !== "student") return json({ error: "La suspension est réservée aux comptes élèves." }, 400);
     const ban_duration = action === "suspend" ? "876000h" : "none";

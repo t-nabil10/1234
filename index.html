@@ -8,9 +8,10 @@
   <title>EduClass | Espace pédagogique</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=2.7">
+  <link rel="stylesheet" href="style.css?v=2.9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=2.7" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="app.js?v=2.9" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -135,11 +136,22 @@
             <label for="new-user-password">Mot de passe initial</label>
             <input id="new-user-password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required>
             <div id="new-user-class-wrap"><label for="new-user-class">Affecter à une classe</label><select id="new-user-class"><option value="">Chargement des classes…</option></select></div>
-            <div id="new-teacher-subjects-wrap" hidden><label for="new-teacher-subjects">Matières enseignées</label><input id="new-teacher-subjects" type="text" maxlength="300" placeholder="Ex. : Mathématiques, Comptabilité"></div>
+            <div id="new-teacher-subjects-wrap" hidden><label for="new-teacher-subjects">Matières enseignées</label><select id="new-teacher-subjects" multiple size="5" aria-label="Choisir les matières"></select><p class="admin-field-hint">Maintenez Ctrl pour sélectionner plusieurs matières.</p></div>
             <div id="new-student-info-wrap"><label for="new-student-birth-date">Date de naissance</label><input id="new-student-birth-date" type="date" required><label for="new-student-gender">Genre</label><select id="new-student-gender" required><option value="">Choisir…</option><option value="male">Masculin</option><option value="female">Féminin</option></select><p id="new-student-age" class="admin-field-hint">L’âge sera calculé automatiquement.</p></div>
             <div id="admin-create-message" class="form-message" role="status" aria-live="polite"></div>
             <button id="admin-create-button" class="primary-button" type="submit"><span>Créer le compte</span><span aria-hidden="true">→</span></button>
           </form>
+          <section class="admin-tools-panel">
+            <div class="admin-users-heading"><div><div class="small-label">PARAMÈTRES</div><h2>Gestion des matières</h2><p>Ajoutez ici les matières disponibles dans la liste des professeurs.</p></div></div>
+            <form id="subject-form" class="admin-inline-form"><input id="subject-new-name" type="text" maxlength="80" placeholder="Nouvelle matière" required><button class="primary-button compact-button" type="submit">Ajouter</button></form>
+            <div id="subject-list" class="subject-list"></div><div id="subject-message" class="form-message" role="status"></div>
+          </section>
+          <section class="admin-tools-panel">
+            <div class="admin-users-heading"><div><div class="small-label">IMPORTATION</div><h2>Importation Excel en masse</h2><p>Colonnes : full_name, username, password, role, subjects (professeur) ou class_name, birth_date, gender (élève).</p></div></div>
+            <div class="bulk-import-row"><input id="bulk-excel-file" type="file" accept=".xlsx,.xls,.csv"><button id="bulk-preview-button" type="button" class="secondary-button">Analyser le fichier</button></div>
+            <div id="bulk-import-preview" class="bulk-import-preview"></div><div id="bulk-import-message" class="form-message" role="status"></div>
+            <button id="bulk-import-button" type="button" class="primary-button" hidden>Créer les comptes valides</button>
+          </section>
           <div class="notice-card"><div class="notice-symbol">🔐</div><div><strong>Identifiants de connexion</strong><p>Le professeur ou l’élève se connectera avec son nom d’utilisateur et le mot de passe que vous lui communiquez. Conservez ces identifiants en lieu sûr.</p></div></div>
 
           <div class="admin-users-heading">

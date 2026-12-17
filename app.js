@@ -410,7 +410,7 @@ async function openAdmin() {
   $("student-space-view").hidden = true;
   $("admin-view").hidden = false;
   setAdminMessage();
-  await Promise.all([loadAdminClasses(), loadAdminUsers()]);
+  await Promise.all([loadAdminClasses(), loadAdminUsers(), loadSubjectCatalog()]);
 }
 
 async function loadAdminClasses() {
@@ -486,11 +486,15 @@ function renderAdminUsers() {
     const label = document.createElement("label"); label.textContent = "Nom complet";
     const input = document.createElement("input"); input.type = "text"; input.maxLength = 100; input.required = true; input.value = user.full_name || ""; input.setAttribute("aria-label", `Nom complet de ${user.username || user.id}`);
     label.append(input); edit.append(label);
+    const usernameLabel = document.createElement("label"); usernameLabel.textContent = "Nom d’utilisateur";
+    const usernameInput = document.createElement("input"); usernameInput.type = "text"; usernameInput.minLength = 3; usernameInput.maxLength = 30; usernameInput.pattern = "[A-Za-z0-9._-]+"; usernameInput.required = true; usernameInput.value = user.username || ""; usernameLabel.append(usernameInput); edit.append(usernameLabel);
     const extra = document.createElement("div"); extra.className = "admin-user-extra";
     let subjectsInput = null, birthInput = null, genderInput = null;
     if (user.role === "teacher") {
       const l = document.createElement("label"); l.textContent = "Matières enseignées (séparées par des virgules)";
-      subjectsInput = document.createElement("input"); subjectsInput.type = "text"; subjectsInput.maxLength = 300; subjectsInput.value = (user.subjects || []).join(", "); l.append(subjectsInput); extra.append(l);
+      subjectsInput = document.createElement("select"); subjectsInput.multiple = true; subjectsInput.size = 4; subjectsInput.className = "subject-multi-select";
+      (subjectCatalog || []).forEach(subject => { const option = document.createElement("option"); option.value = subject.name; option.textContent = subject.name; option.selected = (user.subjects || []).includes(subject.name); subjectsInput.append(option); });
+      l.textContent = "Matières enseignées"; l.append(subjectsInput); extra.append(l);
     } else {
       const lb = document.createElement("label"); lb.textContent = "Date de naissance";
       birthInput = document.createElement("input"); birthInput.type = "date"; birthInput.value = user.birth_date || ""; lb.append(birthInput);
@@ -506,10 +510,16 @@ function renderAdminUsers() {
       event.preventDefault();
       if (currentUser?.isAdmin !== true) return;
       const full_name = input.value.trim();
+      const username = usernameInput.value.trim().toLowerCase();
       if (!full_name) { setAdminUsersMessage("Le nom complet est obligatoire.", "error"); return; }
+      if (!/^[a-z0-9._-]{3,30}$/.test(username)) { setAdminUsersMessage("Nom d’utilisateur invalide (3 à 30 caractères).", "error"); return; }
       save.disabled = true; save.textContent = "Enregistrement…";
-      const changes = { full_name };
-      if (user.role === "teacher") changes.subjects = (subjectsInput.value || "").split(",").map(x => x.trim()).filter(Boolean);
+      if (username !== (user.username || "").toLowerCase()) {
+        const usernameResult = await invokeManageUser({ action: "update_username", user_id: user.id, username });
+        if (usernameResult.error) { save.disabled = false; save.textContent = "Enregistrer"; setAdminUsersMessage(usernameResult.error, "error"); return; }
+      }
+      const changes = { full_name, username };
+      if (user.role === "teacher") changes.subjects = Array.from(subjectsInput.selectedOptions).map(option => option.value);
       else { changes.birth_date = birthInput.value || null; changes.gender = genderInput.value || null; }
       const { error } = await supabaseClient.from("profiles").update(changes).eq("id", user.id);
       save.disabled = false; save.textContent = "Enregistrer";
@@ -525,6 +535,22 @@ function renderAdminUsers() {
     card.append(edit);
 
     const actions = document.createElement("div"); actions.className = "admin-user-actions";
+    if (!user.is_admin && user.id !== currentUser?.id) {
+      const passwordWrap = document.createElement("div"); passwordWrap.className = "admin-password-reset";
+      const passwordInput = document.createElement("input"); passwordInput.type = "password"; passwordInput.minLength = 8; passwordInput.maxLength = 72; passwordInput.placeholder = "Nouveau mot de passe"; passwordInput.autocomplete = "new-password";
+      const passwordButton = document.createElement("button"); passwordButton.type = "button"; passwordButton.className = "secondary-button"; passwordButton.textContent = "Changer le mot de passe";
+      passwordButton.addEventListener("click", async () => {
+        const value = passwordInput.value;
+        if (value.length < 8 || value.length > 72) { setAdminUsersMessage("Le mot de passe doit contenir entre 8 et 72 caractères.", "error"); return; }
+        if (!window.confirm(`Changer le mot de passe de ${user.full_name || user.username} ?`)) return;
+        passwordButton.disabled = true;
+        const result = await invokeManageUser({ action: "password", user_id: user.id, password: value });
+        passwordButton.disabled = false;
+        if (result.error) setAdminUsersMessage(result.error, "error");
+        else { passwordInput.value = ""; setAdminUsersMessage("Mot de passe modifié avec succès.", "success"); }
+      });
+      passwordWrap.append(passwordInput, passwordButton); actions.append(passwordWrap);
+    }
     if (user.role === "student") {
       const suspend = document.createElement("button");
       suspend.type = "button"; suspend.className = "secondary-button";
@@ -568,6 +594,114 @@ async function manageAdminUser(user, action) {
   setAdminUsersMessage(action === "delete" ? "Compte supprimé." : action === "suspend" ? "Compte élève suspendu." : "Compte élève réactivé.", "success");
   await loadAdminUsers();
 }
+async function invokeManageUser(body) {
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (sessionError || !accessToken) return { error: "Session expirée. Reconnectez-vous." };
+  const { data, error } = await supabaseClient.functions.invoke("manage-user", {
+    body, headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  return { data, error: data?.error || error?.message || null };
+}
+
+let subjectCatalog = [];
+async function loadSubjectCatalog() {
+  const { data, error } = await supabaseClient.from("subject_catalog").select("id,name").order("name");
+  if (error) { console.error("Matières:", error); setSubjectMessage("Impossible de charger les matières. Vérifiez SQL_V29_ADMIN_TOOLS.sql.", "error"); return; }
+  subjectCatalog = data || [];
+  const select = $("new-teacher-subjects");
+  if (select) {
+    const selected = Array.from(select.selectedOptions).map(o => o.value);
+    select.replaceChildren();
+    subjectCatalog.forEach(subject => { const option = document.createElement("option"); option.value = subject.name; option.textContent = subject.name; option.selected = selected.includes(subject.name); select.append(option); });
+  }
+  renderSubjectCatalog();
+  if (adminUsersCache.length) renderAdminUsers();
+}
+function setSubjectMessage(message="", type="") { const el=$("subject-message"); if(el){el.textContent=message;el.className=`form-message ${type}`.trim();} }
+function renderSubjectCatalog() {
+  const list=$("subject-list"); if(!list)return; list.replaceChildren();
+  if(!subjectCatalog.length){list.textContent="Aucune matière enregistrée.";return;}
+  subjectCatalog.forEach(subject=>{
+    const row=document.createElement("div");row.className="subject-chip";
+    const label=document.createElement("span");label.textContent=subject.name;
+    const del=document.createElement("button");del.type="button";del.className="danger-button";del.textContent="Supprimer";
+    del.addEventListener("click",async()=>{
+      if(!confirm(`Supprimer la matière « ${subject.name} » du catalogue ? Les profils déjà enregistrés ne seront pas modifiés.`))return;
+      const {error}=await supabaseClient.from("subject_catalog").delete().eq("id",subject.id);
+      if(error){setSubjectMessage("Suppression impossible. Vérifiez les droits Admin.","error");return;}
+      setSubjectMessage("Matière supprimée.","success");await loadSubjectCatalog();
+    });row.append(label,del);list.append(row);
+  });
+}
+$("subject-form")?.addEventListener("submit",async event=>{
+  event.preventDefault();if(!currentUser?.isAdmin)return;
+  const name=$("subject-new-name").value.trim();if(!name)return;
+  const {error}=await supabaseClient.from("subject_catalog").insert({name});
+  if(error){setSubjectMessage(/duplicate|unique/i.test(error.message)?"Cette matière existe déjà.":"Ajout impossible. Vérifiez les droits Admin.","error");return;}
+  $("subject-new-name").value="";setSubjectMessage("Matière ajoutée.","success");await loadSubjectCatalog();
+});
+
+let bulkRows = [];
+function bulkMessage(message="",type=""){const el=$("bulk-import-message");if(el){el.textContent=message;el.className=`form-message ${type}`.trim();}}
+$("bulk-preview-button")?.addEventListener("click",async()=>{
+  const file=$("bulk-excel-file").files?.[0];if(!file){bulkMessage("Choisissez un fichier Excel ou CSV.","error");return;}
+  if(!window.XLSX){bulkMessage("Le module Excel n’a pas pu être chargé. Actualisez la page.","error");return;}
+  try{
+    const buffer=await file.arrayBuffer();const workbook=XLSX.read(buffer,{type:"array",cellDates:false});
+    const sheet=workbook.Sheets[workbook.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
+    const seen=new Set();bulkRows=rows.map((r,index)=>{
+      const role=String(r.role||"").trim().toLowerCase();const username=String(r.username||"").trim().toLowerCase();
+      let issue="";
+      if(!["teacher","student"].includes(role))issue="role doit être teacher ou student";
+      else if(!String(r.full_name||"").trim())issue="full_name obligatoire";
+      else if(!/^[a-z0-9._-]{3,30}$/.test(username))issue="username invalide";
+      else if(String(r.password||"").length<8)issue="password : 8 caractères minimum";
+      else if(seen.has(username)||adminUsersCache.some(u=>(u.username||"").toLowerCase()===username))issue="username déjà utilisé / doublon";
+      else if(role==="student"&&(!r.class_name||!r.birth_date||!(["male","female"].includes(String(r.gender||"").toLowerCase()))))issue="élève : class_name, birth_date et gender obligatoires";
+      else if(role==="teacher"&&!String(r.subjects||"").trim())issue="professeur : subjects obligatoire";
+      if(username)seen.add(username);
+      return {...r,_role:role,_username:username,_issue:issue,_line:index+2};
+    });
+    const preview=$("bulk-import-preview");preview.replaceChildren();
+    const summary=document.createElement("p");const valid=bulkRows.filter(r=>!r._issue).length;summary.textContent=`${bulkRows.length} ligne(s) analysée(s) · ${valid} valide(s) · ${bulkRows.length-valid} erreur(s)`;preview.append(summary);
+    const table=document.createElement("div");table.className="bulk-preview-list";
+    bulkRows.slice(0,100).forEach(r=>{const line=document.createElement("div");line.className=r._issue?"bulk-row-error":"bulk-row-valid";line.textContent=`Ligne ${r._line} · ${r.full_name||"Sans nom"} · ${r.username||"sans identifiant"} — ${r._issue||"Prêt"}`;table.append(line);});preview.append(table);
+    $("bulk-import-button").hidden=valid===0;bulkMessage("Analyse terminée. Seules les lignes valides seront créées.","success");
+  }catch(error){console.error(error);bulkMessage("Fichier illisible. Vérifiez la première feuille et les noms des colonnes.","error");}
+});
+$("bulk-import-button")?.addEventListener("click",async()=>{
+  if(!currentUser?.isAdmin)return;
+  const valid=bulkRows.filter(r=>!r._issue);if(!valid.length)return;
+  const {data:sessionData}=await supabaseClient.auth.getSession();const token=sessionData?.session?.access_token;
+  if(!token){bulkMessage("Session expirée. Reconnectez-vous.","error");return;}
+  const button=$("bulk-import-button");button.disabled=true;let success=0;const errors=[];
+  for(const row of valid){
+    let class_id=null;
+    if(row._role==="student"){
+      const {data:classRows,error:classErr}=await supabaseClient.from("classes").select("id,name").eq("name",String(row.class_name).trim()).eq("is_active",true).limit(2);
+      if(classErr||!classRows||classRows.length!==1){errors.push(`Ligne ${row._line}: classe introuvable ou nom non unique.`);continue;}
+      class_id=classRows[0].id;
+    }
+    const subjects=row._role==="teacher"?String(row.subjects||"").split(/[|;,]/).map(x=>x.trim()).filter(Boolean):[];
+    if(row._role==="teacher"&&subjects.some(x=>!subjectCatalog.some(s=>s.name.toLowerCase()===x.toLowerCase()))){errors.push(`Ligne ${row._line}: matière non présente dans le catalogue.`);continue;}
+    const birth_date=row._role==="student"?normalizeExcelDate(row.birth_date):null;
+    if(row._role==="student"&&(!birth_date||birth_date>new Date().toISOString().slice(0,10))){errors.push(`Ligne ${row._line}: date de naissance invalide (format AAAA-MM-JJ).`);continue;}
+    const {data,error}=await supabaseClient.functions.invoke("create-user",{body:{role:row._role,full_name:String(row.full_name).trim(),username:row._username,password:String(row.password),class_id,subjects,birth_date,gender:row._role==="student"?String(row.gender).toLowerCase():null},headers:{Authorization:`Bearer ${token}`}});
+    if(error||data?.error)errors.push(`Ligne ${row._line}: ${data?.error||error.message}`);else success++;
+    bulkMessage(`Création en cours : ${success}/${valid.length}…`);
+  }
+  button.disabled=false;button.hidden=true;
+  bulkMessage(`${success} compte(s) créé(s). ${errors.length} erreur(s). ${errors.slice(0,8).join(" | ")}`,errors.length?"error":"success");
+  await loadAdminUsers();
+});
+function normalizeExcelDate(value){
+  if(!value)return null;const raw=String(value).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const m=raw.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);if(m)return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  return null;
+}
+
 async function loadAdminUsers() {
   if (currentUser?.isAdmin !== true) return;
   const list = $("admin-users-list");
@@ -614,7 +748,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   const username = $("new-username").value.trim().toLowerCase();
   const password = $("new-user-password").value;
   const class_id = role === "student" ? $("new-user-class").value : null;
-  const subjects = role === "teacher" ? $("new-teacher-subjects").value.split(",").map(x => x.trim()).filter(Boolean) : [];
+  const subjects = role === "teacher" ? Array.from($("new-teacher-subjects").selectedOptions).map(option => option.value) : [];
   const birth_date = role === "student" ? ($("new-student-birth-date").value || null) : null;
   const gender = role === "student" ? ($("new-student-gender").value || null) : null;
   if (birth_date && birth_date > new Date().toISOString().slice(0,10)) { setAdminMessage("La date de naissance ne peut pas être dans le futur.", "error"); return; }
@@ -624,6 +758,10 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   }
   if (role === "student" && !class_id) {
     setAdminMessage("Choisissez la classe de l’élève.", "error");
+    return;
+  }
+  if (role === "teacher" && !subjects.length) {
+    setAdminMessage("Choisissez au moins une matière pour le professeur.", "error");
     return;
   }
   const button = $("admin-create-button");
@@ -658,7 +796,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   $("new-student-birth-date").required = true;
   $("new-student-gender").required = true;
   $("new-teacher-subjects-wrap").hidden = true;
-  await Promise.all([loadAdminClasses(), loadAdminUsers()]);
+  await Promise.all([loadAdminClasses(), loadAdminUsers(), loadSubjectCatalog()]);
 });
 
 async function loadProfile(user) {

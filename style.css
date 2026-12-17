@@ -263,3 +263,10 @@ button { cursor: pointer; }
 .admin-user-extra input,.admin-user-extra select{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #dce3ec;border-radius:8px;background:#fff;color:var(--ink);font:12px 'DM Sans',sans-serif}
 .admin-field-hint{grid-column:1/-1;margin:0;color:var(--teal);font-size:11px;font-weight:700}
 @media(max-width:450px){.admin-user-extra{grid-template-columns:1fr}}
+
+/* EduClass V2.9 — administration étendue */
+.admin-tools-panel{margin:28px 0;padding:18px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.admin-inline-form{display:flex;gap:9px;max-width:560px}.admin-inline-form input{flex:1;min-width:0;padding:11px 12px;border:1px solid #dce3ec;border-radius:9px;font:13px 'DM Sans',sans-serif}
+.subject-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.subject-chip{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#f8fafc;font-size:12px}.subject-chip .danger-button{padding:5px 8px;font-size:10px}
+.bulk-import-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bulk-import-row input{max-width:100%;padding:9px;border:1px solid #dce3ec;border-radius:8px}.bulk-import-preview{margin:12px 0;font-size:12px}.bulk-preview-list{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:9px}.bulk-preview-list>div{padding:7px 10px;border-bottom:1px solid #edf0f5}.bulk-row-valid{color:#176b45;background:#f2fbf6}.bulk-row-error{color:#a52c35;background:#fff5f5}
+.admin-user-extra select[multiple],.subject-multi-select{min-height:90px}.admin-password-reset{display:flex;gap:7px;flex-wrap:wrap;width:100%}.admin-password-reset input{flex:1;min-width:180px;padding:9px 10px;border:1px solid #dce3ec;border-radius:8px;font:12px 'DM Sans',sans-serif}

@@ -73,6 +73,14 @@ Deno.serve(async (req) => {
   }
   if (password.length < 8 || password.length > 72) return json({ error: "Le mot de passe doit contenir entre 8 et 72 caractères." }, 400);
   if (role === "student" && !classId) return json({ error: "Choisissez une classe pour cet élève." }, 400);
+  if (role === "teacher" && subjects.length === 0) return json({ error: "Choisissez au moins une matière pour le professeur." }, 400);
+  if (role === "teacher") {
+    const { data: availableSubjects, error: subjectsError } = await adminClient
+      .from("subject_catalog").select("name");
+    if (subjectsError) return json({ error: "Impossible de vérifier le catalogue des matières. Exécutez SQL_V29_ADMIN_TOOLS.sql." }, 500);
+    const allowed = new Set((availableSubjects || []).map((item: { name: string }) => item.name.toLocaleLowerCase()));
+    if (subjects.some(subject => !allowed.has(subject.toLocaleLowerCase()))) return json({ error: "Une matière choisie ne figure pas dans le catalogue Admin." }, 400);
+  }
 
   if (role === "student") {
     const { data: classRow, error: classError } = await adminClient
