@@ -17,3 +17,9 @@ Configuration :
 - Ne jamais placer une clé service_role dans le frontend.
 - Héberger les fichiers à la racine du site.
 - Après déploiement, vider le cache du site / recharger avec Ctrl+F5 pour charger le nouveau service worker.
+
+Mise à jour : régénération du code d'inscription
+1. Exécuter SQL_regenerer_code_classe.sql dans Supabase SQL Editor.
+2. Remplacer les fichiers de l'application par ceux de cette archive.
+3. Ouvrir Mes classes > Voir la classe > Régénérer le code.
+L'ancien code devient immédiatement invalide. Le nouveau code n'est affiché qu'une fois.

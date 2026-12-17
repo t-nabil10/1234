@@ -218,7 +218,11 @@ async function saveClass(event) {
   closeClassModal();
   await loadClasses();
   if (newlyCreatedCode) {
+    $("join-code-modal").querySelector(".small-label").textContent = "CLASSE CRÉÉE";
+    $("join-code-modal").querySelector("h2").textContent = "Votre code d’inscription";
+    $("join-code-modal").querySelector("p").textContent = "Communiquez ce code à vos élèves. Il ne sera plus affiché intégralement après fermeture.";
     $("new-join-code").textContent = newlyCreatedCode;
+    $("copy-join-code").querySelector("span").textContent = "Copier le code";
     $("join-code-modal").hidden = false;
   } else {
     setClassesMessage("La classe a été créée, mais le code n’a pas été renvoyé par la fonction SQL.", "warning");
@@ -250,11 +254,39 @@ async function openClassDetails(classId) {
   content.innerHTML = `
     <div class="detail-hero"><div><div class="small-label">DÉTAILS DE LA CLASSE</div><h2>${escapeHtml(item.name)}</h2><p>${escapeHtml(item.description || "Aucune description renseignée.")}</p></div><span class="class-state ${item.is_active ? "active" : "inactive"}">${item.is_active ? "Active" : "Désactivée"}</span></div>
     <div class="detail-stats"><div><strong>${active.length}</strong><span>Élèves inscrits</span></div><div><strong>${item.is_active ? "Oui" : "Non"}</strong><span>Inscriptions actives</span></div><div><strong>${formatDate(item.created_at)}</strong><span>Date de création</span></div></div>
-    <div class="students-panel"><div class="students-heading"><div><h3>Liste des élèves</h3><p>Élèves actuellement inscrits dans cette classe.</p></div><div class="detail-actions"><button id="toggle-class-active" class="secondary-button" type="button">${item.is_active ? "Désactiver la classe" : "Réactiver la classe"}</button><button id="delete-class" class="danger-button" type="button">Supprimer la classe</button></div></div>
+    <div class="students-panel"><div class="students-heading"><div><h3>Liste des élèves</h3><p>Élèves actuellement inscrits dans cette classe.</p></div><div class="detail-actions"><button id="regenerate-class-code" class="secondary-button" type="button">Régénérer le code</button><button id="toggle-class-active" class="secondary-button" type="button">${item.is_active ? "Désactiver la classe" : "Réactiver la classe"}</button><button id="delete-class" class="danger-button" type="button">Supprimer la classe</button></div></div>
     ${active.length ? `<div class="student-list">${active.map(e => `<div class="student-row"><div class="student-avatar">${escapeHtml((byId[e.student_id]?.full_name || "É").trim().charAt(0).toUpperCase())}</div><div><strong>${escapeHtml(byId[e.student_id]?.full_name || "Élève")}</strong><span>Inscrit(e) le ${formatDate(e.joined_at)}</span></div></div>`).join("")}</div>` : `<div class="empty-students">Aucun élève inscrit pour le moment.</div>`}</div>`;
+  $("regenerate-class-code").addEventListener("click", () => regenerateClassCode(item));
   $("toggle-class-active").addEventListener("click", () => toggleClassActive(item));
   $("delete-class").addEventListener("click", () => deleteClass(item));
 }
+async function regenerateClassCode(item) {
+  const confirmed = confirm(`Générer un nouveau code pour « ${item.name} » ?\n\nL'ancien code sera immédiatement invalidé.`);
+  if (!confirmed) return;
+  const button = $("regenerate-class-code");
+  button.disabled = true;
+  button.textContent = "Génération…";
+  const { data, error } = await supabaseClient.rpc("regenerate_class_join_code", { p_class_id: item.id });
+  button.disabled = false;
+  button.textContent = "Régénérer le code";
+  if (error) {
+    console.error("Régénération du code :", error);
+    alert("Impossible de régénérer le code. Vérifiez que la fonction SQL regenerate_class_join_code a bien été créée.");
+    return;
+  }
+  newlyCreatedCode = typeof data === "string" ? data : (Array.isArray(data) ? data[0] : data);
+  if (!newlyCreatedCode) {
+    alert("La fonction n'a pas renvoyé le nouveau code.");
+    return;
+  }
+  $("join-code-modal").querySelector(".small-label").textContent = "NOUVEAU CODE GÉNÉRÉ";
+  $("join-code-modal").querySelector("h2").textContent = "Votre nouveau code d’inscription";
+  $("join-code-modal").querySelector("p").textContent = "L’ancien code est maintenant invalide. Copiez et communiquez ce nouveau code à vos élèves.";
+  $("new-join-code").textContent = newlyCreatedCode;
+  $("copy-join-code").querySelector("span").textContent = "Copier le code";
+  $("join-code-modal").hidden = false;
+}
+
 async function deleteClass(item) {
   const confirmed = confirm(`Supprimer définitivement la classe « ${item.name} » ?\n\nCette action peut entraîner la suppression des données liées à cette classe et ne peut pas être annulée.`);
   if (!confirmed) return;
