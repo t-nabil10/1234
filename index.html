@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#172554">
+  <meta name="description" content="EduClass — Plateforme de gestion pédagogique">
+  <title>EduClass | Connexion</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="EduClass accueil">
+        <span class="brand-mark">E</span>
+        <span>Edu<span class="brand-accent">Class</span></span>
+      </a>
+      <span class="topbar-note">Espace pédagogique</span>
+    </header>
+
+    <main id="app" class="main-content">
+      <section id="loading-screen" class="loading-screen">
+        <div class="loader"></div>
+        <p>Chargement d’EduClass…</p>
+      </section>
+
+      <section id="auth-view" class="auth-layout" hidden>
+        <div class="welcome-panel">
+          <div class="eyebrow">APPRENDRE · ENSEIGNER · PROGRESSER</div>
+          <h1>Bienvenue sur<br><span>EduClass</span></h1>
+          <p>Votre espace pour organiser les cours, suivre les devoirs et accompagner la progression des élèves.</p>
+          <div class="welcome-points">
+            <div><span class="point-icon">✓</span> Cours et ressources pédagogiques</div>
+            <div><span class="point-icon">✓</span> Devoirs et suivi des élèves</div>
+            <div><span class="point-icon">✓</span> Présences et notifications</div>
+          </div>
+        </div>
+
+        <div class="auth-card">
+          <div class="card-heading">
+            <div class="small-label">ESPACE SÉCURISÉ</div>
+            <h2>Connexion</h2>
+            <p>Connectez-vous avec votre compte EduClass.</p>
+          </div>
+
+          <form id="login-form">
+            <label for="email">Adresse e-mail</label>
+            <input id="email" name="email" type="email" placeholder="exemple@email.com" autocomplete="username" required>
+
+            <div class="password-label">
+              <label for="password">Mot de passe</label>
+              <button type="button" id="toggle-password" class="text-button">Afficher</button>
+            </div>
+            <input id="password" name="password" type="password" placeholder="Votre mot de passe" autocomplete="current-password" required>
+
+            <button id="login-button" class="primary-button" type="submit">
+              <span>Se connecter</span><span aria-hidden="true">→</span>
+            </button>
+            <button id="forgot-password" class="forgot-button" type="button">Mot de passe oublié ?</button>
+            <div id="auth-message" class="form-message" role="status" aria-live="polite"></div>
+          </form>
+          <div class="secure-note"><span>🔒</span> Connexion sécurisée par Supabase</div>
+        </div>
+      </section>
+
+      <section id="dashboard-view" hidden>
+        <div class="dashboard-header">
+          <div>
+            <div class="small-label">ESPACE PERSONNEL</div>
+            <h1 id="dashboard-title">Tableau de bord</h1>
+            <p id="dashboard-subtitle">Bienvenue sur votre espace EduClass.</p>
+          </div>
+          <button id="logout-button" class="secondary-button" type="button">Déconnexion <span>↗</span></button>
+        </div>
+
+        <div class="user-strip">
+          <div class="avatar" id="user-avatar">U</div>
+          <div>
+            <strong id="user-name">Utilisateur</strong>
+            <span id="user-role">Compte EduClass</span>
+          </div>
+          <span class="status-pill"><i></i> Connecté</span>
+        </div>
+
+        <div class="section-title">
+          <div><h2 id="modules-title">Votre espace de travail</h2><p>Les fonctionnalités seront activées progressivement.</p></div>
+        </div>
+        <div id="module-grid" class="module-grid"></div>
+        <div class="notice-card">
+          <div class="notice-symbol">✦</div>
+          <div><strong>Bienvenue dans EduClass</strong><p>La connexion à Supabase est en place. Nous allons maintenant construire les modules de votre espace.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© <span id="year"></span> EduClass</span>
+      <span>Une plateforme au service de l’apprentissage</span>
+    </footer>
+  </div>
+</body>
+</html>
