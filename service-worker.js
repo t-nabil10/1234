@@ -1,4 +1,4 @@
-const CACHE_NAME = "educlass-shell-v31-profile-details";
+const CACHE_NAME = "educlass-shell-v32-lists-templates";
 const APP_SHELL = [
   "./",
   "./index.html",

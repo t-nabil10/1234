@@ -40,7 +40,7 @@ function currentRoute() {
   return raw ? raw.split("/").map(part => decodeURIComponent(part)) : ["dashboard"];
 }
 function hideDashboardSections() {
-  ["module-grid", "classes-view", "class-detail-view", "student-space-view", "admin-view"].forEach(id => {
+  ["module-grid", "classes-view", "class-detail-view", "student-space-view", "student-teachers-view", "admin-view"].forEach(id => {
     const el = $(id);
     if (el) el.hidden = true;
   });
@@ -62,6 +62,8 @@ async function applyCurrentRoute() {
       await openAdmin();
     } else if (section === "student" && currentUser.role === "student") {
       openStudentSpace();
+    } else if (section === "student-teachers" && currentUser.role === "student") {
+      openStudentTeachers();
     } else {
       $("module-grid").hidden = false;
       if (section !== "dashboard") navigateTo("dashboard", true);
@@ -94,6 +96,7 @@ function modulesForRole(role, isAdmin = false) {
     ["♢", "Notifications", "Informer vos classes"]
   ] : [
     ["▦", "Ma classe", "Accéder à votre classe"],
+    ["♙", "Mes professeurs", "Voir les professeurs de vos classes"],
     ["▤", "Mes cours", "Consulter les leçons publiées"],
     ["✓", "Mes devoirs", "Suivre les devoirs à réaliser"],
     ["◷", "Ma progression", "Retrouver votre avancement"],
@@ -158,7 +161,7 @@ function renderDashboard(profile, email) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "module-card";
-    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && title === "Ma classe") || (isAdmin && title === "Administration"));
+    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && (title === "Ma classe" || title === "Mes professeurs")) || (isAdmin && title === "Administration"));
     card.setAttribute("aria-label", `${title} — ${description}`);
     const iconEl = document.createElement("div");
     iconEl.className = "module-icon";
@@ -170,6 +173,7 @@ function renderDashboard(profile, email) {
     card.append(iconEl, titleEl, descEl);
     if (role === "teacher" && title === "Mes classes") card.addEventListener("click", () => navigateTo("classes"));
     if (role === "student" && title === "Ma classe") card.addEventListener("click", () => navigateTo("student"));
+    if (role === "student" && title === "Mes professeurs") card.addEventListener("click", () => navigateTo("student-teachers"));
     if (isAdmin && title === "Administration") card.addEventListener("click", () => navigateTo("admin"));
     grid.append(card);
   });
@@ -390,6 +394,7 @@ function setStudentSpaceMessage(message = "", type = "") {
 }
 function openStudentSpace() {
   if (currentUser?.role !== "student") return;
+  $("student-teachers-view").hidden = true;
   $("admin-view").hidden = true;
   $("module-grid").hidden = true;
   $("classes-view").hidden = true;
@@ -431,6 +436,40 @@ async function loadStudentClasses() {
     card.innerHTML = `<div class="class-card-top"><div class="class-symbol">▦</div><span class="class-state ${item.is_active ? "active" : "inactive"}">${item.is_active ? "Active" : "Désactivée"}</span></div><h3>${escapeHtml(item.name)}</h3><p class="class-description">${escapeHtml(item.description || "Aucune description renseignée.")}</p><div class="class-meta"><span>Inscrit(e) le ${formatDate(joinedAt[item.id])}</span></div>`;
     $("student-classes-list").append(card);
   });
+}
+
+
+function openStudentTeachers() {
+  if (currentUser?.role !== "student") return;
+  $("module-grid").hidden = true;
+  $("classes-view").hidden = true;
+  $("class-detail-view").hidden = true;
+  $("student-space-view").hidden = true;
+  $("admin-view").hidden = true;
+  $("student-teachers-view").hidden = false;
+  loadStudentTeachers();
+}
+async function loadStudentTeachers() {
+  const list = $("student-teachers-list");
+  const status = $("student-teachers-message");
+  list.replaceChildren(); status.textContent = "Chargement des professeurs…";
+  const { data: teachers, error } = await supabaseClient.rpc("get_my_class_teachers");
+  if (error) {
+    console.error("Mes professeurs :", error);
+    status.textContent = "Impossible de charger la liste. Vérifiez la fonction SQL V3.2.";
+    return;
+  }
+  if (!teachers?.length) { status.textContent = "Aucun professeur n’est encore affecté à vos classes."; return; }
+  teachers.forEach(teacher => {
+    const card = document.createElement("article"); card.className = "student-teacher-card";
+    const avatar = document.createElement("div"); avatar.className = "student-teacher-avatar"; avatar.textContent = (teacher.full_name || "P").trim().charAt(0).toUpperCase();
+    const info = document.createElement("div");
+    const name = document.createElement("strong"); name.textContent = teacher.full_name || "Professeur";
+    const subjects = document.createElement("p"); subjects.textContent = (teacher.subjects || []).join(" · ") || "Matières non renseignées";
+    const classLine = document.createElement("span"); classLine.textContent = `Classe(s) : ${(teacher.class_names || []).join(", ") || "—"}`;
+    info.append(name, subjects, classLine); card.append(avatar, info); list.append(card);
+  });
+  status.textContent = `${teachers.length} professeur(s) trouvé(s) dans vos classes.`;
 }
 
 function setAdminMessage(message = "", type = "") {
@@ -565,6 +604,7 @@ function renderAdminUsers() {
   if (!list) return;
   const query = ($("admin-user-search")?.value || "").trim().toLocaleLowerCase("fr");
   const role = $("admin-user-role-filter")?.value || "all";
+  const heading = $("admin-list-current-title"); if (heading) heading.textContent = role === "teacher" ? "Liste des professeurs" : role === "student" ? "Liste des élèves" : "Liste de tous les utilisateurs";
   const filtered = adminUsersCache.filter(user => {
     const matchesRole = role === "all" || user.role === role;
     const haystack = `${user.full_name || ""} ${user.username || ""}`.toLocaleLowerCase("fr");
@@ -751,6 +791,32 @@ $("subject-form")?.addEventListener("submit",async event=>{
   $("subject-new-name").value="";setSubjectMessage("Matière ajoutée.","success");await loadSubjectCatalog();
 });
 
+function downloadImportTemplate(role) {
+  if (!window.XLSX) { bulkMessage("Le module Excel n’a pas pu être chargé.", "error"); return; }
+  const isTeacher = role === "teacher";
+  const headers = isTeacher
+    ? ["full_name", "username", "password", "role", "subjects"]
+    : ["full_name", "username", "password", "role", "birth_date", "gender", "class_name"];
+  const example = isTeacher
+    ? ["", "", "", "teacher", ""]
+    : ["", "", "", "student", "", "", ""];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([headers, example]);
+  ws["!cols"] = headers.map(h => ({ wch: Math.max(16, h.length + 4) }));
+  XLSX.utils.book_append_sheet(wb, ws, isTeacher ? "Professeurs" : "Eleves");
+  const guide = XLSX.utils.aoa_to_sheet([
+    ["Consignes d’importation EduClass"],
+    ["Remplissez les cellules vides sous les titres. Gardez exactement les noms des colonnes."],
+    ["Le mot de passe doit contenir au moins 8 caractères."],
+    ...(isTeacher ? [["subjects : matières déjà présentes dans le catalogue, séparées par | ou ;"], ["role doit rester teacher."]] : [["birth_date : format AAAA-MM-JJ."], ["gender : male ou female."], ["class_name : nom exact d’une classe active."], ["role doit rester student."]]),
+    ["username doit être unique (3 à 30 caractères : lettres, chiffres, point, tiret ou underscore)."]
+  ]);
+  guide["!cols"] = [{ wch: 105 }]; XLSX.utils.book_append_sheet(wb, guide, "Consignes");
+  XLSX.writeFile(wb, isTeacher ? "Modele_Import_Professeurs_EduClass.xlsx" : "Modele_Import_Eleves_EduClass.xlsx");
+}
+$("download-teacher-template")?.addEventListener("click", () => downloadImportTemplate("teacher"));
+$("download-student-template")?.addEventListener("click", () => downloadImportTemplate("student"));
+
 let bulkRows = [];
 function bulkMessage(message="",type=""){const el=$("bulk-import-message");if(el){el.textContent=message;el.className=`form-message ${type}`.trim();}}
 $("bulk-preview-button")?.addEventListener("click",async()=>{
@@ -835,7 +901,9 @@ async function loadAdminUsers() {
 }
 $("admin-refresh-users")?.addEventListener("click", loadAdminUsers);
 $("admin-user-search")?.addEventListener("input", renderAdminUsers);
-$("admin-user-role-filter")?.addEventListener("change", renderAdminUsers);
+$("admin-user-role-filter")?.addEventListener("change", () => { document.querySelectorAll(".admin-list-tab").forEach(b => b.classList.toggle("active", b.dataset.role === $("admin-user-role-filter").value)); renderAdminUsers(); });
+document.querySelectorAll(".admin-list-tab").forEach(button => button.addEventListener("click", () => { $("admin-user-role-filter").value = button.dataset.role; document.querySelectorAll(".admin-list-tab").forEach(b => b.classList.toggle("active", b === button)); renderAdminUsers(); }));
+$("student-teachers-back")?.addEventListener("click", () => navigateTo("dashboard"));
 
 $("new-student-birth-date")?.addEventListener("change", () => {
   const age = calculateAge($("new-student-birth-date").value);

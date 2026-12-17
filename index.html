@@ -8,10 +8,10 @@
   <title>EduClass | Espace pédagogique</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=3.1">
+  <link rel="stylesheet" href="style.css?v=3.2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=3.1" defer></script>
+  <script src="app.js?v=3.2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -124,6 +124,13 @@
           <div id="student-classes-empty" class="empty-state" hidden><div class="empty-icon">▦</div><h3>Aucune classe affectée</h3><p>Contactez votre établissement ou votre professeur.</p></div>
         </section>
 
+        <section id="student-teachers-view" class="classes-view" hidden>
+          <div class="module-toolbar"><button id="student-teachers-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
+          <div class="classes-heading"><div><div class="small-label">ESPACE ÉLÈVE</div><h2>Mes professeurs</h2><p>Les professeurs affectés aux classes auxquelles vous êtes inscrit.</p></div></div>
+          <div id="student-teachers-message" class="module-message" role="status" aria-live="polite"></div>
+          <div id="student-teachers-list" class="student-teachers-list"></div>
+        </section>
+
         <section id="admin-view" class="classes-view" hidden>
           <div class="module-toolbar"><button id="admin-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
           <div class="classes-heading"><div><div class="small-label">ADMINISTRATION</div><h2>Créer un compte</h2><p>Créez les comptes des professeurs et des élèves. Aucun e-mail personnel n’est demandé.</p></div></div>
@@ -158,7 +165,8 @@
             <div id="teacher-assignment-list" class="subject-list"><p>Chargement des affectations…</p></div>
           </section>
           <section class="admin-tools-panel">
-            <div class="admin-users-heading"><div><div class="small-label">IMPORTATION</div><h2>Importation Excel en masse</h2><p>Colonnes : full_name, username, password, role, subjects (professeur) ou class_name, birth_date, gender (élève).</p></div></div>
+            <div class="admin-users-heading"><div><div class="small-label">IMPORTATION</div><h2>Importation Excel en masse</h2><p>Téléchargez le modèle correspondant au type de comptes à créer, remplissez-le, puis importez le fichier pour vérifier les lignes avant création.</p></div></div>
+            <div class="template-downloads"><button id="download-teacher-template" type="button" class="secondary-button">↓ Modèle Excel — Professeurs</button><button id="download-student-template" type="button" class="secondary-button">↓ Modèle Excel — Élèves</button></div>
             <div class="bulk-import-row"><input id="bulk-excel-file" type="file" accept=".xlsx,.xls,.csv"><button id="bulk-preview-button" type="button" class="secondary-button">Analyser le fichier</button></div>
             <div id="bulk-import-preview" class="bulk-import-preview"></div><div id="bulk-import-message" class="form-message" role="status"></div>
             <button id="bulk-import-button" type="button" class="primary-button" hidden>Créer les comptes valides</button>
@@ -174,9 +182,14 @@
             <article><span>Professeurs</span><strong id="admin-count-teachers">—</strong></article>
             <article><span>Élèves</span><strong id="admin-count-students">—</strong></article>
           </div>
+          <div class="admin-list-tabs" role="group" aria-label="Choisir la liste">
+            <button type="button" class="admin-list-tab active" data-role="all">Tous</button>
+            <button type="button" class="admin-list-tab" data-role="student">Liste des élèves</button>
+            <button type="button" class="admin-list-tab" data-role="teacher">Liste des professeurs</button>
+          </div>
           <div class="admin-user-filters">
             <input id="admin-user-search" type="search" placeholder="Rechercher par nom ou identifiant…" aria-label="Rechercher un compte">
-            <select id="admin-user-role-filter" aria-label="Filtrer par rôle"><option value="all">Tous les comptes</option><option value="teacher">Professeurs</option><option value="student">Élèves</option></select>
+            <select id="admin-user-role-filter" aria-label="Filtrer par rôle" class="visually-hidden"><option value="all">Tous les comptes</option><option value="teacher">Professeurs</option><option value="student">Élèves</option></select>
           </div>
           <div id="admin-users-message" class="form-message" role="status" aria-live="polite"></div>
           <div id="admin-users-list" class="admin-users-list"><div class="classes-loading"><span>Chargement des comptes…</span></div></div>
