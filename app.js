@@ -644,17 +644,18 @@ function startSuspensionMonitor(userId) {
     if (suspensionCheckRunning || currentUser?.role !== "student" || currentUser?.id !== userId) return;
     suspensionCheckRunning = true;
     try {
-      const { data, error } = await supabaseClient
-        .from("profiles")
-        .select("is_suspended")
-        .eq("id", userId)
-        .maybeSingle();
-      if (!error && data?.is_suspended === true) {
+      // La policy RLS restrictive bloque volontairement la lecture directe
+      // de profiles pour un compte suspendu. On utilise donc la fonction
+      // SECURITY DEFINER is_account_active() comme vérification centrale.
+      const { data: isActive, error } = await supabaseClient.rpc("is_account_active");
+      if (!error && isActive === false) {
         clearInterval(suspensionCheckTimer);
         suspensionCheckTimer = null;
         await supabaseClient.auth.signOut();
         showView("auth");
         showMessage("Votre compte a été suspendu par l’administrateur. Contactez votre établissement.", "error");
+      } else if (error) {
+        console.warn("Vérification du statut du compte impossible :", error);
       }
     } catch (error) {
       console.warn("Vérification du statut du compte impossible :", error);
