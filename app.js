@@ -70,7 +70,7 @@ function renderDashboard(profile, email) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "module-card";
-    card.disabled = !(role === "teacher" && title === "Mes classes");
+    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && title === "Ma classe"));
     card.setAttribute("aria-label", `${title} — ${description}`);
     const iconEl = document.createElement("div");
     iconEl.className = "module-icon";
@@ -83,6 +83,10 @@ function renderDashboard(profile, email) {
     if (role === "teacher" && title === "Mes classes") {
       card.disabled = false;
       card.addEventListener("click", openClasses);
+    }
+    if (role === "student" && title === "Ma classe") {
+      card.disabled = false;
+      card.addEventListener("click", openStudentSpace);
     }
     grid.append(card);
   });
@@ -320,6 +324,81 @@ async function toggleClassActive(item) {
   if (updated) await openClassDetails(item.id);
 }
 
+function setStudentSpaceMessage(message = "", type = "") {
+  const el = $("student-space-message");
+  el.textContent = message;
+  el.className = `module-message ${type}`.trim();
+}
+function openStudentSpace() {
+  $("module-grid").hidden = true;
+  $("classes-view").hidden = true;
+  $("class-detail-view").hidden = true;
+  $("student-space-view").hidden = false;
+  loadStudentClasses();
+}
+async function loadStudentClasses() {
+  $("student-classes-loading").hidden = false;
+  $("student-classes-list").replaceChildren();
+  $("student-classes-empty").hidden = true;
+  const { data: enrollments, error: enrollmentError } = await supabaseClient
+    .from("enrollments").select("class_id,status,joined_at")
+    .eq("student_id", currentUser.id).eq("status", "active")
+    .order("joined_at", { ascending: false });
+  $("student-classes-loading").hidden = true;
+  if (enrollmentError) {
+    console.error("Chargement des inscriptions :", enrollmentError);
+    setStudentSpaceMessage("Impossible de charger vos classes. Vérifiez les politiques RLS des inscriptions.", "error");
+    return;
+  }
+  const ids = (enrollments || []).map(row => row.class_id);
+  if (!ids.length) {
+    $("student-classes-empty").hidden = false;
+    return;
+  }
+  const { data: classes, error } = await supabaseClient
+    .from("classes").select("id,name,description,is_active")
+    .in("id", ids);
+  if (error) {
+    console.error("Chargement des classes élève :", error);
+    setStudentSpaceMessage("Impossible de charger les informations des classes.", "error");
+    return;
+  }
+  const joinedAt = Object.fromEntries((enrollments || []).map(row => [row.class_id, row.joined_at]));
+  (classes || []).forEach(item => {
+    const card = document.createElement("article");
+    card.className = "class-card";
+    card.innerHTML = `<div class="class-card-top"><div class="class-symbol">▦</div><span class="class-state ${item.is_active ? "active" : "inactive"}">${item.is_active ? "Active" : "Désactivée"}</span></div><h3>${escapeHtml(item.name)}</h3><p class="class-description">${escapeHtml(item.description || "Aucune description renseignée.")}</p><div class="class-meta"><span>Inscrit(e) le ${formatDate(joinedAt[item.id])}</span></div>`;
+    $("student-classes-list").append(card);
+  });
+}
+async function joinClassWithCode(event) {
+  event.preventDefault();
+  const code = $("student-join-code").value.trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^[A-F0-9]{12}$/.test(code)) {
+    setStudentSpaceMessage("Le code doit contenir exactement 12 caractères hexadécimaux.", "error");
+    return;
+  }
+  const button = $("join-class-button");
+  button.disabled = true;
+  button.querySelector("span").textContent = "Inscription…";
+  setStudentSpaceMessage("");
+  const { data, error } = await supabaseClient.rpc("join_class_with_code", { p_code: code });
+  button.disabled = false;
+  button.querySelector("span").textContent = "Rejoindre la classe";
+  if (error) {
+    console.error("Inscription à la classe :", error);
+    setStudentSpaceMessage("L’inscription a échoué. Vérifiez le code ou réessayez plus tard.", "error");
+    return;
+  }
+  if (!data) {
+    setStudentSpaceMessage("Code invalide, classe désactivée ou trop de tentatives. Vérifiez le code et réessayez plus tard.", "error");
+    return;
+  }
+  $("student-join-code").value = "";
+  setStudentSpaceMessage("Inscription réussie ! Vous avez rejoint la classe.", "success");
+  await loadStudentClasses();
+}
+
 async function loadProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
@@ -345,6 +424,14 @@ async function enterApp(session) {
   showView("loading");
   try {
     const profile = await loadProfile(session.user);
+    if (profile.role === "student" && !profile.full_name?.trim()) {
+      const metadataName = session.user.user_metadata?.full_name?.trim();
+      if (metadataName) {
+        const { error: nameError } = await supabaseClient.from("profiles").update({ full_name: metadataName }).eq("id", session.user.id);
+        if (!nameError) profile.full_name = metadataName;
+        else console.warn("Impossible d’enregistrer le nom de l’élève :", nameError);
+      }
+    }
     renderDashboard(profile, session.user.email);
     showView("dashboard");
   } catch (error) {
@@ -374,6 +461,48 @@ $("login-form").addEventListener("submit", async (event) => {
     return;
   }
   await enterApp(data.session);
+});
+
+$("show-signup").addEventListener("click", () => {
+  $("login-form").hidden = true;
+  $("signup-form").hidden = false;
+  $("auth-message").textContent = "";
+});
+$("show-login").addEventListener("click", () => {
+  $("signup-form").hidden = true;
+  $("login-form").hidden = false;
+  $("signup-message").textContent = "";
+});
+$("signup-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fullName = $("signup-name").value.trim();
+  const email = $("signup-email").value.trim();
+  const password = $("signup-password").value;
+  const button = $("signup-button");
+  if (!fullName) return;
+  button.disabled = true;
+  button.querySelector("span:first-child").textContent = "Création…";
+  const { data, error } = await supabaseClient.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName } }
+  });
+  button.disabled = false;
+  button.querySelector("span:first-child").textContent = "Créer mon compte élève";
+  if (error) {
+    $("signup-message").textContent = error.message || "Impossible de créer le compte.";
+    $("signup-message").className = "form-message error";
+    return;
+  }
+  if (data.session?.user) {
+    const { error: profileError } = await supabaseClient.from("profiles")
+      .update({ full_name: fullName }).eq("id", data.session.user.id);
+    if (profileError) console.warn("Mise à jour du nom du profil :", profileError);
+    await enterApp(data.session);
+  } else {
+    $("signup-message").textContent = "Compte créé. Consultez votre e-mail pour confirmer l’inscription, puis connectez-vous.";
+    $("signup-message").className = "form-message success";
+  }
 });
 
 $("toggle-password").addEventListener("click", () => {
@@ -413,6 +542,9 @@ $("logout-button").addEventListener("click", async () => {
 });
 
 $("classes-back").addEventListener("click", backToDashboard);
+$("student-space-back").addEventListener("click", () => { $("student-space-view").hidden = true; $("module-grid").hidden = false; });
+$("join-class-form").addEventListener("submit", joinClassWithCode);
+$("student-join-code").addEventListener("input", () => { $("student-join-code").value = $("student-join-code").value.toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 12); });
 $("class-detail-back").addEventListener("click", () => { $("class-detail-view").hidden = true; $("classes-view").hidden = false; });
 $("create-class-open").addEventListener("click", openCreateClass);
 $("create-class-empty").addEventListener("click", openCreateClass);

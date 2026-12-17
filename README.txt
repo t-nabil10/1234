@@ -23,3 +23,12 @@ Mise à jour : régénération du code d'inscription
 2. Remplacer les fichiers de l'application par ceux de cette archive.
 3. Ouvrir Mes classes > Voir la classe > Régénérer le code.
 L'ancien code devient immédiatement invalide. Le nouveau code n'est affiché qu'une fois.
+
+
+MISE A JOUR — INSCRIPTION DES ELEVES
+- Le formulaire « Créer un compte » permet à un élève de créer son compte Auth.
+- Le rôle élève reste attribué par le trigger Supabase handle_new_user ; le navigateur ne choisit jamais le rôle.
+- Après connexion, l'élève ouvre « Ma classe », saisit le code de 12 caractères et rejoint la classe via join_class_with_code(p_code).
+- Le professeur consulte les élèves inscrits dans les détails de chaque classe.
+- Si la confirmation e-mail est activée dans Supabase, l'élève doit confirmer son adresse avant de se connecter.
+- Aucun accès service_role n'est utilisé côté navigateur.

@@ -195,3 +195,20 @@ button { cursor: pointer; }
 .danger-button:hover{background:#fee4e2;transform:translateY(-1px)}
 .danger-button:disabled{opacity:.6;cursor:wait;transform:none}
 @media(max-width:640px){.students-heading{align-items:flex-start;flex-direction:column}.detail-actions{width:100%}.detail-actions button{flex:1}}
+
+
+/* Inscription des élèves et espace Ma classe */
+.auth-switch{display:flex;justify-content:center;align-items:center;gap:5px;margin:15px 0 0;color:var(--muted);font-size:11px;flex-wrap:wrap}
+.auth-switch .text-button{padding:3px 4px;font-size:11px;font-weight:700;color:var(--teal)}
+.signup-heading{margin-bottom:17px}
+#signup-form label{display:block;margin:13px 0 6px;color:#344054;font-size:12px;font-weight:700}
+#signup-form input{width:100%;padding:12px 13px;border:1px solid #dce3ec;border-radius:9px;outline:none;color:var(--ink);background:#fff;font:13px 'DM Sans',sans-serif}
+#signup-form input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,143,160,.1)}
+#signup-button{width:100%;margin-top:18px}
+.join-class-panel{display:flex;align-items:flex-end;gap:12px;padding:20px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.join-class-panel>div{flex:1;min-width:0}
+.join-class-panel label{display:block;margin:0 0 7px;color:#344054;font-size:12px;font-weight:700}
+.join-class-panel input{width:100%;padding:12px 13px;border:1px solid #dce3ec;border-radius:9px;color:var(--navy);font:800 16px Manrope,sans-serif;letter-spacing:2px;text-transform:uppercase}
+.join-class-panel input:focus{outline:2px solid rgba(14,143,160,.16);border-color:var(--teal)}
+.student-classes-title{margin-top:26px}
+@media(max-width:600px){.join-class-panel{align-items:stretch;flex-direction:column}.join-class-panel button{width:100%;justify-content:center}}

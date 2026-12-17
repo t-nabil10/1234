@@ -63,6 +63,19 @@
             <button id="forgot-password" class="forgot-button" type="button">Mot de passe oublié ?</button>
             <div id="auth-message" class="form-message" role="status" aria-live="polite"></div>
           </form>
+          <div class="auth-switch"><span>Pas encore de compte élève ?</span> <button id="show-signup" class="text-button" type="button">Créer un compte</button></div>
+          <form id="signup-form" hidden>
+            <div class="card-heading signup-heading"><div class="small-label">INSCRIPTION ÉLÈVE</div><h2>Créer mon compte</h2><p>Inscrivez-vous pour rejoindre votre classe avec le code fourni par votre professeur.</p></div>
+            <label for="signup-name">Nom et prénom</label>
+            <input id="signup-name" name="full_name" type="text" maxlength="100" autocomplete="name" placeholder="Votre nom complet" required>
+            <label for="signup-email">Adresse e-mail</label>
+            <input id="signup-email" name="email" type="email" autocomplete="email" placeholder="exemple@email.com" required>
+            <label for="signup-password">Mot de passe</label>
+            <input id="signup-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required>
+            <button id="signup-button" class="primary-button" type="submit"><span>Créer mon compte élève</span><span aria-hidden="true">→</span></button>
+            <div id="signup-message" class="form-message" role="status" aria-live="polite"></div>
+            <div class="auth-switch"><span>Déjà inscrit ?</span> <button id="show-login" class="text-button" type="button">Se connecter</button></div>
+          </form>
           <div class="secure-note"><span>🔒</span> Connexion sécurisée par Supabase</div>
         </div>
       </section>
@@ -109,6 +122,20 @@
         <section id="class-detail-view" class="class-detail-view" hidden>
           <div class="module-toolbar"><button id="class-detail-back" class="text-button" type="button">← Retour à Mes classes</button></div>
           <div id="class-detail-content"></div>
+        </section>
+
+        <section id="student-space-view" class="classes-view" hidden>
+          <div class="module-toolbar"><button id="student-space-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
+          <div class="classes-heading"><div><div class="small-label">ESPACE ÉLÈVE</div><h2>Ma classe</h2><p>Rejoignez une classe avec le code communiqué par votre professeur.</p></div></div>
+          <form id="join-class-form" class="join-class-panel">
+            <div><label for="student-join-code">Code d’inscription</label><input id="student-join-code" type="text" minlength="12" maxlength="12" autocomplete="off" placeholder="Ex. : A1B2C3D4E5F6" required></div>
+            <button id="join-class-button" class="primary-button compact-button" type="submit"><span>Rejoindre la classe</span></button>
+          </form>
+          <div id="student-space-message" class="module-message" role="status" aria-live="polite"></div>
+          <div class="section-title student-classes-title"><div><h2>Mes classes</h2><p>Les classes auxquelles vous êtes inscrit.</p></div></div>
+          <div id="student-classes-loading" class="classes-loading" hidden><div class="loader"></div><span>Chargement…</span></div>
+          <div id="student-classes-list" class="classes-grid"></div>
+          <div id="student-classes-empty" class="empty-state" hidden><div class="empty-icon">▦</div><h3>Aucune classe rejointe</h3><p>Saisissez le code d’inscription reçu de votre professeur.</p></div>
         </section>
 
         <div id="class-modal" class="modal-backdrop" hidden>
