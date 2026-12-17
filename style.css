@@ -187,3 +187,11 @@ button { cursor: pointer; }
   .detail-hero, .students-heading { align-items:flex-start; flex-direction:column; }
   .modal-card { padding:23px 19px; }
 }
+
+
+/* Actions de gestion de classe */
+.detail-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.danger-button{border:1px solid #e8b7b7;background:#fff5f5;color:#b42318;border-radius:10px;padding:11px 15px;font:inherit;font-weight:700;cursor:pointer;transition:background .2s,transform .2s}
+.danger-button:hover{background:#fee4e2;transform:translateY(-1px)}
+.danger-button:disabled{opacity:.6;cursor:wait;transform:none}
+@media(max-width:640px){.students-heading{align-items:flex-start;flex-direction:column}.detail-actions{width:100%}.detail-actions button{flex:1}}
