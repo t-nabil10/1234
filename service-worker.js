@@ -1,4 +1,4 @@
-const CACHE_NAME = "educlass-shell-v4-routing";
+const CACHE_NAME = "educlass-shell-v5-profile-fields";
 const APP_SHELL = [
   "./",
   "./index.html",

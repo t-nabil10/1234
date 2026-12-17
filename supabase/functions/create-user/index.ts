@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     return json({ error: "Accès refusé : connectez-vous avec le compte Admin." }, 403);
   }
 
-  let body: { role?: string; full_name?: string; username?: string; password?: string; class_id?: string | null };
+  let body: { role?: string; full_name?: string; username?: string; password?: string; class_id?: string | null; subjects?: string[]; birth_date?: string | null; gender?: string | null };
   try {
     body = await req.json();
   } catch {
@@ -60,6 +60,11 @@ Deno.serve(async (req) => {
   const username = String(body.username || "").trim().toLowerCase();
   const password = String(body.password || "");
   const classId = body.class_id || null;
+  const subjects = Array.isArray(body.subjects) ? body.subjects.map(x => String(x).trim()).filter(Boolean).slice(0, 20) : [];
+  const birthDate = body.birth_date || null;
+  const gender = body.gender || null;
+  if (role === "student" && (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || !Number.isFinite(Date.parse(`${birthDate}T00:00:00Z`)) || new Date(`${birthDate}T00:00:00Z`).toISOString().slice(0,10) !== birthDate || birthDate > new Date().toISOString().slice(0,10))) return json({ error: "Date de naissance invalide ou manquante." }, 400);
+  if (role === "student" && !["male", "female"].includes(gender || "")) return json({ error: "Veuillez choisir le genre de l’élève." }, 400);
 
   if (role !== "teacher" && role !== "student") return json({ error: "Type de compte invalide." }, 400);
   if (fullName.length < 2 || fullName.length > 100) return json({ error: "Saisissez un nom complet valide." }, 400);
@@ -113,7 +118,7 @@ Deno.serve(async (req) => {
   const userId = created.user.id;
   const { error: profileError } = await adminClient
     .from("profiles")
-    .update({ full_name: fullName, role, username, is_admin: false })
+    .update({ full_name: fullName, role, username, is_admin: false, subjects: role === "teacher" ? subjects : [], birth_date: role === "student" ? birthDate : null, gender: role === "student" ? gender : null })
     .eq("id", userId);
 
   if (profileError) {

@@ -436,6 +436,14 @@ async function loadAdminClasses() {
 }
 
 
+function calculateAge(dateValue) {
+  if (!dateValue) return null;
+  const birth = new Date(`${dateValue}T00:00:00`);
+  if (Number.isNaN(birth.getTime()) || birth > new Date()) return null;
+  const today = new Date(); let age = today.getFullYear() - birth.getFullYear();
+  if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--;
+  return age;
+}
 let adminUsersCache = [];
 function setAdminUsersMessage(message = "", type = "") {
   const el = $("admin-users-message");
@@ -477,23 +485,42 @@ function renderAdminUsers() {
     const edit = document.createElement("form"); edit.className = "admin-user-edit";
     const label = document.createElement("label"); label.textContent = "Nom complet";
     const input = document.createElement("input"); input.type = "text"; input.maxLength = 100; input.required = true; input.value = user.full_name || ""; input.setAttribute("aria-label", `Nom complet de ${user.username || user.id}`);
+    label.append(input); edit.append(label);
+    const extra = document.createElement("div"); extra.className = "admin-user-extra";
+    let subjectsInput = null, birthInput = null, genderInput = null;
+    if (user.role === "teacher") {
+      const l = document.createElement("label"); l.textContent = "Matières enseignées (séparées par des virgules)";
+      subjectsInput = document.createElement("input"); subjectsInput.type = "text"; subjectsInput.maxLength = 300; subjectsInput.value = (user.subjects || []).join(", "); l.append(subjectsInput); extra.append(l);
+    } else {
+      const lb = document.createElement("label"); lb.textContent = "Date de naissance";
+      birthInput = document.createElement("input"); birthInput.type = "date"; birthInput.value = user.birth_date || ""; lb.append(birthInput);
+      const lg = document.createElement("label"); lg.textContent = "Genre";
+      genderInput = document.createElement("select"); genderInput.innerHTML = '<option value="">Non renseigné</option><option value="male">Masculin</option><option value="female">Féminin</option>'; genderInput.value = user.gender || ""; lg.append(genderInput);
+      const age = document.createElement("p"); age.className = "admin-field-hint"; age.textContent = `Âge : ${calculateAge(user.birth_date) ?? "Non renseigné"}`;
+      birthInput.addEventListener("change", () => age.textContent = `Âge : ${calculateAge(birthInput.value) ?? "Non renseigné"}`);
+      extra.append(lb, lg, age);
+    }
     const save = document.createElement("button"); save.type = "submit"; save.className = "secondary-button"; save.textContent = "Enregistrer";
-    label.append(input); edit.append(label, save);
+    edit.append(extra, save);
     edit.addEventListener("submit", async event => {
       event.preventDefault();
       if (currentUser?.isAdmin !== true) return;
       const full_name = input.value.trim();
       if (!full_name) { setAdminUsersMessage("Le nom complet est obligatoire.", "error"); return; }
       save.disabled = true; save.textContent = "Enregistrement…";
-      const { error } = await supabaseClient.from("profiles").update({ full_name }).eq("id", user.id);
+      const changes = { full_name };
+      if (user.role === "teacher") changes.subjects = (subjectsInput.value || "").split(",").map(x => x.trim()).filter(Boolean);
+      else { changes.birth_date = birthInput.value || null; changes.gender = genderInput.value || null; }
+      const { error } = await supabaseClient.from("profiles").update(changes).eq("id", user.id);
       save.disabled = false; save.textContent = "Enregistrer";
       if (error) {
         console.error("Modification du profil :", error);
         setAdminUsersMessage("Modification refusée. Vérifiez la politique SQL admin_profiles_update.", "error");
         return;
       }
-      user.full_name = full_name; name.textContent = full_name;
-      setAdminUsersMessage("Nom du compte mis à jour.", "success");
+      Object.assign(user, changes); name.textContent = full_name;
+      setAdminUsersMessage("Informations du compte mises à jour.", "success");
+      renderAdminUsers();
     });
     card.append(edit);
 
@@ -547,7 +574,7 @@ async function loadAdminUsers() {
   if (list) list.innerHTML = '<div class="classes-loading"><span>Chargement des comptes…</span></div>';
   setAdminUsersMessage();
   const { data, error } = await supabaseClient.from("profiles")
-    .select("id,full_name,role,username,is_admin,is_suspended")
+    .select("id,full_name,role,username,is_admin,is_suspended,subjects,birth_date,gender")
     .in("role", ["teacher", "student"]).order("role").order("full_name");
   if (error) {
     console.error("Chargement des comptes :", error);
@@ -565,10 +592,19 @@ $("admin-refresh-users")?.addEventListener("click", loadAdminUsers);
 $("admin-user-search")?.addEventListener("input", renderAdminUsers);
 $("admin-user-role-filter")?.addEventListener("change", renderAdminUsers);
 
+$("new-student-birth-date")?.addEventListener("change", () => {
+  const age = calculateAge($("new-student-birth-date").value);
+  $("new-student-age").textContent = `Âge calculé automatiquement : ${age ?? "Non renseigné"}`;
+});
+
 $("new-user-role").addEventListener("change", () => {
   const isStudent = $("new-user-role").value === "student";
   $("new-user-class-wrap").hidden = !isStudent;
   $("new-user-class").required = isStudent;
+  $("new-student-info-wrap").hidden = !isStudent;
+  $("new-student-birth-date").required = isStudent;
+  $("new-student-gender").required = isStudent;
+  $("new-teacher-subjects-wrap").hidden = isStudent;
 });
 $("admin-create-user-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -578,6 +614,10 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   const username = $("new-username").value.trim().toLowerCase();
   const password = $("new-user-password").value;
   const class_id = role === "student" ? $("new-user-class").value : null;
+  const subjects = role === "teacher" ? $("new-teacher-subjects").value.split(",").map(x => x.trim()).filter(Boolean) : [];
+  const birth_date = role === "student" ? ($("new-student-birth-date").value || null) : null;
+  const gender = role === "student" ? ($("new-student-gender").value || null) : null;
+  if (birth_date && birth_date > new Date().toISOString().slice(0,10)) { setAdminMessage("La date de naissance ne peut pas être dans le futur.", "error"); return; }
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
     setAdminMessage("Le nom d’utilisateur doit contenir 3 à 30 caractères : lettres, chiffres, point, tiret ou underscore.", "error");
     return;
@@ -600,7 +640,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
     return;
   }
   const { data, error } = await supabaseClient.functions.invoke("create-user", {
-    body: { role, full_name, username, password, class_id },
+    body: { role, full_name, username, password, class_id, subjects, birth_date, gender },
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   button.disabled = false;
@@ -614,6 +654,10 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
   $("admin-create-user-form").reset();
   $("new-user-class-wrap").hidden = false;
   $("new-user-class").required = true;
+  $("new-student-info-wrap").hidden = false;
+  $("new-student-birth-date").required = true;
+  $("new-student-gender").required = true;
+  $("new-teacher-subjects-wrap").hidden = true;
   await Promise.all([loadAdminClasses(), loadAdminUsers()]);
 });
 

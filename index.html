@@ -135,6 +135,8 @@
             <label for="new-user-password">Mot de passe initial</label>
             <input id="new-user-password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required>
             <div id="new-user-class-wrap"><label for="new-user-class">Affecter à une classe</label><select id="new-user-class"><option value="">Chargement des classes…</option></select></div>
+            <div id="new-teacher-subjects-wrap" hidden><label for="new-teacher-subjects">Matières enseignées</label><input id="new-teacher-subjects" type="text" maxlength="300" placeholder="Ex. : Mathématiques, Comptabilité"></div>
+            <div id="new-student-info-wrap"><label for="new-student-birth-date">Date de naissance</label><input id="new-student-birth-date" type="date" required><label for="new-student-gender">Genre</label><select id="new-student-gender" required><option value="">Choisir…</option><option value="male">Masculin</option><option value="female">Féminin</option></select><p id="new-student-age" class="admin-field-hint">L’âge sera calculé automatiquement.</p></div>
             <div id="admin-create-message" class="form-message" role="status" aria-live="polite"></div>
             <button id="admin-create-button" class="primary-button" type="submit"><span>Créer le compte</span><span aria-hidden="true">→</span></button>
           </form>

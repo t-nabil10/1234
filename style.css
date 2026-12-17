@@ -253,3 +253,13 @@ button { cursor: pointer; }
 .danger-button{border:1px solid #f0c5c5;background:#fff5f5;color:#b42318}
 .danger-button:hover{background:#feecec}
 .admin-suspended-label{display:inline-flex;align-items:center;margin:-4px 0 12px;padding:5px 9px;border-radius:999px;background:#fff1e8;color:#a44312;font-size:11px;font-weight:700}
+
+/* V2.8 — informations complémentaires des profils */
+#new-student-info-wrap[hidden],#new-teacher-subjects-wrap[hidden]{display:none!important}
+#new-student-info-wrap input,#new-student-info-wrap select,#new-teacher-subjects-wrap input{width:100%;padding:12px 13px;border:1px solid #dce3ec;border-radius:9px;background:#fff;color:var(--ink);font:13px 'DM Sans',sans-serif}
+.admin-user-edit{flex-wrap:wrap;align-items:stretch}
+.admin-user-extra{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%}
+.admin-user-extra label{display:block;min-width:0;color:var(--muted);font-size:10px;font-weight:700}
+.admin-user-extra input,.admin-user-extra select{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #dce3ec;border-radius:8px;background:#fff;color:var(--ink);font:12px 'DM Sans',sans-serif}
+.admin-field-hint{grid-column:1/-1;margin:0;color:var(--teal);font-size:11px;font-weight:700}
+@media(max-width:450px){.admin-user-extra{grid-template-columns:1fr}}
