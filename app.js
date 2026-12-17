@@ -56,6 +56,7 @@ function modulesForRole(role) {
 function renderDashboard(profile, email) {
   const name = profile.full_name?.trim() || email || "Utilisateur";
   const role = profile.role;
+  currentUser = { id: profile.id, role };
   $("user-name").textContent = name;
   $("user-role").textContent = roleLabel(role);
   $("user-avatar").textContent = name.charAt(0).toUpperCase();
@@ -66,8 +67,11 @@ function renderDashboard(profile, email) {
   const grid = $("module-grid");
   grid.replaceChildren();
   modulesForRole(role).forEach(([icon, title, description]) => {
-    const card = document.createElement("article");
+    const card = document.createElement("button");
+    card.type = "button";
     card.className = "module-card";
+    card.disabled = !(role === "teacher" && title === "Mes classes");
+    card.setAttribute("aria-label", `${title} — ${description}`);
     const iconEl = document.createElement("div");
     iconEl.className = "module-icon";
     iconEl.textContent = icon;
@@ -76,8 +80,192 @@ function renderDashboard(profile, email) {
     const descEl = document.createElement("p");
     descEl.textContent = description;
     card.append(iconEl, titleEl, descEl);
+    if (role === "teacher" && title === "Mes classes") {
+      card.disabled = false;
+      card.addEventListener("click", openClasses);
+    }
     grid.append(card);
   });
+}
+
+let currentUser = null;
+let currentClasses = [];
+let editingClassId = null;
+let newlyCreatedCode = "";
+
+function setClassesMessage(message = "", type = "") {
+  const el = $("classes-message");
+  el.textContent = message;
+  el.className = `module-message ${type}`.trim();
+}
+function showClassFormMessage(message = "", type = "") {
+  const el = $("class-form-message");
+  el.textContent = message;
+  el.className = `form-message ${type}`.trim();
+}
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function formatDate(value) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(value));
+}
+function openClasses() {
+  $("module-grid").hidden = true;
+  $("classes-view").hidden = false;
+  $("class-detail-view").hidden = true;
+  loadClasses();
+}
+function backToDashboard() {
+  $("classes-view").hidden = true;
+  $("class-detail-view").hidden = true;
+  $("module-grid").hidden = false;
+}
+async function loadClasses() {
+  $("classes-loading").hidden = false;
+  $("classes-list").replaceChildren();
+  $("classes-empty").hidden = true;
+  setClassesMessage("");
+  const { data, error } = await supabaseClient
+    .from("classes")
+    .select("id,name,description,is_active,created_at")
+    .order("created_at", { ascending: false });
+  $("classes-loading").hidden = true;
+  if (error) {
+    console.error("Chargement des classes :", error);
+    setClassesMessage("Impossible de charger les classes. Vérifiez les droits SELECT et les politiques RLS.", "error");
+    return;
+  }
+  currentClasses = data || [];
+  $("classes-total").textContent = currentClasses.length;
+  if (!currentClasses.length) {
+    $("classes-empty").hidden = false;
+    return;
+  }
+  const ids = currentClasses.map(c => c.id);
+  const { data: enrollments, error: enrollmentError } = await supabaseClient
+    .from("enrollments").select("class_id,status").in("class_id", ids);
+  if (enrollmentError) console.warn("Comptage des inscriptions :", enrollmentError);
+  const counts = {};
+  (enrollments || []).forEach(row => {
+    if (row.status === "active") counts[row.class_id] = (counts[row.class_id] || 0) + 1;
+  });
+  const list = $("classes-list");
+  currentClasses.forEach(item => {
+    const card = document.createElement("article");
+    card.className = `class-card ${item.is_active ? "" : "is-inactive"}`;
+    card.innerHTML = `
+      <div class="class-card-top"><div class="class-symbol">▦</div><span class="class-state ${item.is_active ? "active" : "inactive"}">${item.is_active ? "Active" : "Désactivée"}</span></div>
+      <h3>${escapeHtml(item.name)}</h3>
+      <p class="class-description">${escapeHtml(item.description || "Aucune description renseignée.")}</p>
+      <div class="class-meta"><span>♧ ${counts[item.id] || 0} élève(s)</span><span>Créée le ${formatDate(item.created_at)}</span></div>
+      <div class="class-card-actions"><button type="button" class="secondary-button detail-class">Voir la classe</button><button type="button" class="more-button" aria-label="Modifier la classe">✎</button></div>`;
+    card.querySelector(".detail-class").addEventListener("click", () => openClassDetails(item.id));
+    card.querySelector(".more-button").addEventListener("click", () => openEditClass(item));
+    list.append(card);
+  });
+}
+function openCreateClass() {
+  editingClassId = null;
+  $("class-modal-title").textContent = "Créer une classe";
+  $("class-save").querySelector("span").textContent = "Créer la classe";
+  $("class-name").value = "";
+  $("class-description").value = "";
+  showClassFormMessage("");
+  $("class-modal").hidden = false;
+  $("class-name").focus();
+}
+function openEditClass(item) {
+  editingClassId = item.id;
+  $("class-modal-title").textContent = "Modifier la classe";
+  $("class-save").querySelector("span").textContent = "Enregistrer";
+  $("class-name").value = item.name || "";
+  $("class-description").value = item.description || "";
+  showClassFormMessage("");
+  $("class-modal").hidden = false;
+}
+function closeClassModal() { $("class-modal").hidden = true; }
+async function saveClass(event) {
+  event.preventDefault();
+  const name = $("class-name").value.trim();
+  const description = $("class-description").value.trim();
+  if (!name) return showClassFormMessage("Veuillez saisir le nom de la classe.", "error");
+  const button = $("class-save");
+  button.disabled = true;
+  button.querySelector("span").textContent = editingClassId ? "Enregistrement…" : "Création…";
+  let result;
+  if (editingClassId) {
+    result = await supabaseClient.from("classes").update({ name, description }).eq("id", editingClassId).select("id").single();
+  } else {
+    // La création passe exclusivement par la fonction SQL sécurisée.
+    result = await supabaseClient.rpc("create_class", { p_name: name, p_description: description });
+  }
+  button.disabled = false;
+  button.querySelector("span").textContent = editingClassId ? "Enregistrer" : "Créer la classe";
+  if (result.error) {
+    console.error("Enregistrement de la classe :", result.error);
+    showClassFormMessage(editingClassId ? "Impossible de modifier la classe." : "Impossible de créer la classe. Vérifiez les paramètres de la fonction create_class.", "error");
+    return;
+  }
+  if (editingClassId) {
+    closeClassModal();
+    await loadClasses();
+    setClassesMessage("La classe a été mise à jour.", "success");
+    return;
+  }
+  const payload = Array.isArray(result.data) ? result.data[0] : result.data;
+  newlyCreatedCode = payload?.join_code || payload?.code || "";
+  closeClassModal();
+  await loadClasses();
+  if (newlyCreatedCode) {
+    $("new-join-code").textContent = newlyCreatedCode;
+    $("join-code-modal").hidden = false;
+  } else {
+    setClassesMessage("La classe a été créée, mais le code n’a pas été renvoyé par la fonction SQL.", "warning");
+  }
+}
+async function openClassDetails(classId) {
+  const item = currentClasses.find(c => c.id === classId);
+  if (!item) return;
+  $("classes-view").hidden = true;
+  $("class-detail-view").hidden = false;
+  const content = $("class-detail-content");
+  content.innerHTML = `<div class="classes-loading"><div class="loader"></div><span>Chargement de la classe…</span></div>`;
+  const { data: enrollments, error } = await supabaseClient.from("enrollments")
+    .select("student_id,status,joined_at").eq("class_id", classId).order("joined_at", { ascending: false });
+  if (error) {
+    content.textContent = "Impossible de charger les élèves de cette classe.";
+    console.error(error);
+    return;
+  }
+  const active = (enrollments || []).filter(e => e.status === "active");
+  const studentIds = active.map(e => e.student_id);
+  let profiles = [];
+  if (studentIds.length) {
+    const response = await supabaseClient.from("profiles").select("id,full_name").in("id", studentIds);
+    if (response.error) console.warn("Lecture des profils élèves :", response.error);
+    profiles = response.data || [];
+  }
+  const byId = Object.fromEntries(profiles.map(p => [p.id, p]));
+  content.innerHTML = `
+    <div class="detail-hero"><div><div class="small-label">DÉTAILS DE LA CLASSE</div><h2>${escapeHtml(item.name)}</h2><p>${escapeHtml(item.description || "Aucune description renseignée.")}</p></div><span class="class-state ${item.is_active ? "active" : "inactive"}">${item.is_active ? "Active" : "Désactivée"}</span></div>
+    <div class="detail-stats"><div><strong>${active.length}</strong><span>Élèves inscrits</span></div><div><strong>${item.is_active ? "Oui" : "Non"}</strong><span>Inscriptions actives</span></div><div><strong>${formatDate(item.created_at)}</strong><span>Date de création</span></div></div>
+    <div class="students-panel"><div class="students-heading"><div><h3>Liste des élèves</h3><p>Élèves actuellement inscrits dans cette classe.</p></div><button id="toggle-class-active" class="secondary-button" type="button">${item.is_active ? "Désactiver la classe" : "Réactiver la classe"}</button></div>
+    ${active.length ? `<div class="student-list">${active.map(e => `<div class="student-row"><div class="student-avatar">${escapeHtml((byId[e.student_id]?.full_name || "É").trim().charAt(0).toUpperCase())}</div><div><strong>${escapeHtml(byId[e.student_id]?.full_name || "Élève")}</strong><span>Inscrit(e) le ${formatDate(e.joined_at)}</span></div></div>`).join("")}</div>` : `<div class="empty-students">Aucun élève inscrit pour le moment.</div>`}</div>`;
+  $("toggle-class-active").addEventListener("click", () => toggleClassActive(item));
+}
+async function toggleClassActive(item) {
+  const next = !item.is_active;
+  if (!confirm(next ? "Réactiver cette classe ?" : "Désactiver cette classe ? Les élèves ne pourront plus rejoindre cette classe.")) return;
+  const { error } = await supabaseClient.from("classes").update({ is_active: next }).eq("id", item.id);
+  if (error) {
+    console.error(error);
+    setClassesMessage("Impossible de modifier le statut de la classe.", "error");
+    return;
+  }
+  await loadClasses();
+  const updated = currentClasses.find(c => c.id === item.id);
+  if (updated) await openClassDetails(item.id);
 }
 
 async function loadProfile(user) {
@@ -170,6 +358,24 @@ $("logout-button").addEventListener("click", async () => {
   $("password").value = "";
   showView("auth");
   showMessage("Vous êtes déconnecté.", "success");
+});
+
+$("classes-back").addEventListener("click", backToDashboard);
+$("class-detail-back").addEventListener("click", () => { $("class-detail-view").hidden = true; $("classes-view").hidden = false; });
+$("create-class-open").addEventListener("click", openCreateClass);
+$("create-class-empty").addEventListener("click", openCreateClass);
+$("class-modal-close").addEventListener("click", closeClassModal);
+$("class-cancel").addEventListener("click", closeClassModal);
+$("class-form").addEventListener("submit", saveClass);
+$("join-code-close").addEventListener("click", () => { $("join-code-modal").hidden = true; newlyCreatedCode = ""; });
+$("copy-join-code").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(newlyCreatedCode);
+    $("copy-join-code").querySelector("span").textContent = "Code copié ✓";
+  } catch (error) {
+    console.warn("Copie impossible :", error);
+    $("copy-join-code").querySelector("span").textContent = "Sélectionnez le code pour le copier";
+  }
 });
 
 $("year").textContent = new Date().getFullYear();

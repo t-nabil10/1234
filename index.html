@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#172554">
   <meta name="description" content="EduClass — Plateforme de gestion pédagogique">
-  <title>EduClass | Connexion</title>
+  <title>EduClass | Espace pédagogique</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
@@ -90,6 +90,41 @@
           <div><h2 id="modules-title">Votre espace de travail</h2><p>Les fonctionnalités seront activées progressivement.</p></div>
         </div>
         <div id="module-grid" class="module-grid"></div>
+
+        <section id="classes-view" class="classes-view" hidden>
+          <div class="module-toolbar">
+            <button id="classes-back" class="text-button" type="button">← Retour au tableau de bord</button>
+            <button id="create-class-open" class="primary-button compact-button" type="button"><span>＋ Nouvelle classe</span></button>
+          </div>
+          <div class="classes-heading">
+            <div><div class="small-label">GESTION PÉDAGOGIQUE</div><h2>Mes classes</h2><p>Créez vos classes et suivez les inscriptions de vos élèves.</p></div>
+            <div class="classes-total"><strong id="classes-total">0</strong><span>classe(s)</span></div>
+          </div>
+          <div id="classes-message" class="module-message" role="status" aria-live="polite"></div>
+          <div id="classes-loading" class="classes-loading"><div class="loader"></div><span>Chargement de vos classes…</span></div>
+          <div id="classes-list" class="classes-grid"></div>
+          <div id="classes-empty" class="empty-state" hidden><div class="empty-icon">▦</div><h3>Aucune classe pour le moment</h3><p>Créez votre première classe pour commencer à inscrire vos élèves.</p><button class="primary-button compact-button" type="button" id="create-class-empty"><span>Créer ma première classe</span></button></div>
+        </section>
+
+        <section id="class-detail-view" class="class-detail-view" hidden>
+          <div class="module-toolbar"><button id="class-detail-back" class="text-button" type="button">← Retour à Mes classes</button></div>
+          <div id="class-detail-content"></div>
+        </section>
+
+        <div id="class-modal" class="modal-backdrop" hidden>
+          <form id="class-form" class="modal-card">
+            <div class="modal-heading"><div><div class="small-label">NOUVEL ESPACE</div><h2 id="class-modal-title">Créer une classe</h2><p>Les élèves pourront rejoindre cette classe avec un code.</p></div><button id="class-modal-close" class="icon-button" type="button" aria-label="Fermer">×</button></div>
+            <label for="class-name">Nom de la classe</label>
+            <input id="class-name" maxlength="80" placeholder="Ex. : 2BAC Sciences Économiques" required>
+            <label for="class-description">Description <span>(facultatif)</span></label>
+            <textarea id="class-description" rows="3" maxlength="500" placeholder="Matière, niveau ou informations utiles…"></textarea>
+            <div id="class-form-message" class="form-message" role="status"></div>
+            <div class="modal-actions"><button id="class-cancel" class="secondary-button" type="button">Annuler</button><button id="class-save" class="primary-button" type="submit"><span>Créer la classe</span></button></div>
+          </form>
+        </div>
+        <div id="join-code-modal" class="modal-backdrop" hidden>
+          <div class="modal-card code-modal"><button id="join-code-close" class="icon-button modal-x" type="button" aria-label="Fermer">×</button><div class="success-mark">✓</div><div class="small-label">CLASSE CRÉÉE</div><h2>Votre code d’inscription</h2><p>Communiquez ce code à vos élèves. Il ne sera plus affiché intégralement après fermeture.</p><div id="new-join-code" class="join-code"></div><button id="copy-join-code" class="primary-button" type="button"><span>Copier le code</span></button></div>
+        </div>
         <div class="notice-card">
           <div class="notice-symbol">✦</div>
           <div><strong>Bienvenue dans EduClass</strong><p>La connexion à Supabase est en place. Nous allons maintenant construire les modules de votre espace.</p></div>

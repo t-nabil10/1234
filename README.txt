@@ -22,3 +22,16 @@ Important :
 - Cette première version ne crée pas de comptes et ne modifie pas les rôles.
 - Les modules affichés sont des emplacements visuels, pas encore des fonctionnalités.
 - L'arabe et le mode RTL seront ajoutés dans une version ultérieure.
+
+
+Module ajouté — Mes classes :
+- Consultation des classes de l'enseignant.
+- Création via la fonction SQL sécurisée public.create_class.
+- Affichage du code d'inscription retourné à la création (à copier immédiatement).
+- Consultation des élèves inscrits et de leur date d'inscription.
+- Modification du nom/de la description et activation/désactivation.
+- Les listes sont filtrées par les politiques RLS Supabase.
+
+La création frontend appelle create_class avec les paramètres nommés p_name et p_description.
+Si la fonction SQL de votre projet utilise d'autres noms d'arguments, il faudra adapter ces deux clés
+dans app.js à la signature exacte de la fonction.
