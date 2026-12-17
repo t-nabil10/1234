@@ -8,10 +8,10 @@
   <title>EduClass | Espace pédagogique</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=3.4">
+  <link rel="stylesheet" href="style.css?v=3.6">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=3.4" defer></script>
+  <script src="app.js?v=3.6" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -93,6 +93,28 @@
           <div><h2 id="modules-title">Votre espace de travail</h2><p>Les fonctionnalités seront activées progressivement.</p></div>
         </div>
         <div id="module-grid" class="module-grid"></div>
+
+        <section id="lessons-view" class="classes-view" hidden>
+          <div class="module-toolbar"><button id="lessons-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
+          <div class="classes-heading"><div><div class="small-label">CONTENUS PÉDAGOGIQUES</div><h2 id="lessons-heading">Cours et leçons</h2><p id="lessons-intro">Créez et consultez vos contenus pédagogiques.</p></div></div>
+          <div id="lessons-message" class="module-message" role="status" aria-live="polite"></div>
+          <section id="lesson-create-panel" class="admin-tools-panel" hidden>
+            <div class="admin-users-heading"><div><h2>Créer une leçon</h2><p>Choisissez une classe, renseignez le titre et le contenu de la première page.</p></div></div>
+            <form id="lesson-create-form" class="admin-form modal-card">
+              <label for="lesson-class">Classe</label><select id="lesson-class" required><option value="">Chargement des classes…</option></select>
+              <label for="lesson-subject">Matière</label><input id="lesson-subject" maxlength="100" placeholder="Ex. : Mathématiques">
+              <label for="lesson-title">Titre de la leçon</label><input id="lesson-title" maxlength="180" required placeholder="Titre du cours">
+              <label for="lesson-description">Description</label><textarea id="lesson-description" rows="2" maxlength="1000" placeholder="Présentation courte (facultatif)"></textarea>
+              <label for="lesson-content">Contenu de la première page</label><textarea id="lesson-content" rows="8" required placeholder="Rédigez le contenu de la leçon…"></textarea>
+              <label class="checkbox-line"><input id="lesson-publish" type="checkbox"> Publier immédiatement</label>
+              <button class="primary-button" type="submit">Enregistrer la leçon</button>
+            </form>
+          </section>
+          <div class="section-title"><div><h2 id="lesson-list-title">Mes leçons</h2><p>Les contenus sont affichés selon vos autorisations.</p></div><button id="lessons-refresh" class="secondary-button" type="button">↻ Actualiser</button></div>
+          <div id="lessons-loading" class="classes-loading" hidden><div class="loader"></div><span>Chargement des leçons…</span></div>
+          <div id="lessons-list" class="classes-grid"></div>
+          <section id="lesson-reader" class="admin-tools-panel" hidden></section>
+        </section>
 
         <section id="classes-view" class="classes-view" hidden>
           <div class="module-toolbar">

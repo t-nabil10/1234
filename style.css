@@ -300,3 +300,12 @@ button { cursor: pointer; }
 .student-teacher-card p{margin:4px 0;color:var(--ink);font-size:12px}
 .student-teacher-card span{color:var(--muted);font-size:11px}
 @media(max-width:650px){.student-teachers-list{grid-template-columns:1fr}.template-downloads{flex-direction:column;align-items:stretch}.admin-list-tabs{display:grid;grid-template-columns:1fr 1fr}.admin-list-tab:first-child{grid-column:1/-1}}
+
+/* EduClass V3.6 — module Cours et leçons */
+.lesson-page-card { background: #fff; border: 1px solid #e5eaf2; border-radius: 14px; padding: 20px; margin-top: 14px; }
+.lesson-page-card h3 { margin: 0 0 12px; color: #172554; }
+.lesson-page-content { white-space: pre-wrap; line-height: 1.8; color: #263247; overflow-wrap: anywhere; }
+#lesson-create-form { max-width: 760px; margin: 16px 0; }
+#lesson-create-form textarea { width: 100%; }
+#lesson-create-form .checkbox-line { display:flex; align-items:center; gap:10px; }
+#lesson-create-form .checkbox-line input { width:auto; }

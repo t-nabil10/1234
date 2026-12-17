@@ -40,7 +40,7 @@ function currentRoute() {
   return raw ? raw.split("/").map(part => decodeURIComponent(part)) : ["dashboard"];
 }
 function hideDashboardSections() {
-  ["module-grid", "classes-view", "class-detail-view", "student-space-view", "student-teachers-view", "admin-view"].forEach(id => {
+  ["module-grid", "classes-view", "class-detail-view", "student-space-view", "student-teachers-view", "admin-view", "lessons-view"].forEach(id => {
     const el = $(id);
     if (el) el.hidden = true;
   });
@@ -58,6 +58,8 @@ async function applyCurrentRoute() {
       } else {
         openClasses();
       }
+    } else if (section === "lessons" && (currentUser.role === "teacher" || currentUser.role === "student")) {
+      await openLessons();
     } else if (section === "admin" && currentUser.isAdmin) {
       await openAdmin();
     } else if (section === "student" && currentUser.role === "student") {
@@ -161,7 +163,7 @@ function renderDashboard(profile, email) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "module-card";
-    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && (title === "Ma classe" || title === "Mes professeurs")) || (isAdmin && title === "Administration"));
+    card.disabled = !((role === "teacher" && (title === "Mes classes" || title === "Cours et leçons")) || (role === "student" && (title === "Ma classe" || title === "Mes professeurs" || title === "Mes cours")) || (isAdmin && title === "Administration"));
     card.setAttribute("aria-label", `${title} — ${description}`);
     const iconEl = document.createElement("div");
     iconEl.className = "module-icon";
@@ -172,6 +174,7 @@ function renderDashboard(profile, email) {
     descEl.textContent = description;
     card.append(iconEl, titleEl, descEl);
     if (role === "teacher" && title === "Mes classes") card.addEventListener("click", () => navigateTo("classes"));
+    if ((role === "teacher" && title === "Cours et leçons") || (role === "student" && title === "Mes cours")) card.addEventListener("click", () => navigateTo("lessons"));
     if (role === "student" && title === "Ma classe") card.addEventListener("click", () => navigateTo("student"));
     if (role === "student" && title === "Mes professeurs") card.addEventListener("click", () => navigateTo("student-teachers"));
     if (isAdmin && title === "Administration") card.addEventListener("click", () => navigateTo("admin"));
@@ -184,6 +187,85 @@ let suspensionCheckTimer = null;
 let suspensionCheckRunning = false;
 let currentClasses = [];
 let editingClassId = null;
+
+
+let lessonCache = [];
+function setLessonsMessage(message = "", type = "") {
+  const el = $("lessons-message"); if (!el) return;
+  el.textContent = message; el.className = `module-message ${type}`.trim();
+}
+async function openLessons() {
+  $("module-grid").hidden = true;
+  ["classes-view","class-detail-view","student-space-view","student-teachers-view","admin-view"].forEach(id => { if ($(id)) $(id).hidden = true; });
+  $("lessons-view").hidden = false;
+  const teacher = currentUser.role === "teacher";
+  $("lessons-heading").textContent = teacher ? "Cours et leçons" : "Mes cours";
+  $("lessons-intro").textContent = teacher ? "Créez, organisez et publiez vos leçons pour les classes auxquelles vous avez accès." : "Retrouvez les leçons publiées pour vos classes.";
+  $("lesson-create-panel").hidden = !teacher;
+  $("lesson-list-title").textContent = teacher ? "Leçons de mes classes" : "Leçons publiées";
+  $("lesson-reader").hidden = true;
+  setLessonsMessage("");
+  if (teacher) await loadLessonClassOptions();
+  await loadLessons();
+}
+async function loadLessonClassOptions() {
+  const select = $("lesson-class"); select.innerHTML = '<option value="">Chargement…</option>';
+  const { data, error } = await supabaseClient.from("classes").select("id,name,is_active").eq("is_active", true).order("name");
+  if (error) { select.innerHTML = '<option value="">Impossible de charger les classes</option>'; setLessonsMessage("Chargement des classes impossible. Vérifiez l’accès aux classes.", "error"); return; }
+  select.innerHTML = '<option value="">Choisir une classe</option>';
+  (data || []).forEach(c => { const o = document.createElement("option"); o.value = c.id; o.textContent = c.name; select.append(o); });
+}
+async function loadLessons() {
+  $("lessons-loading").hidden = false; $("lessons-list").replaceChildren(); $("lesson-reader").hidden = true;
+  const teacher = currentUser.role === "teacher";
+  let query = supabaseClient.from("lessons").select("id,class_id,teacher_id,title,description,subject,status,created_at").order("created_at", {ascending:false});
+  if (!teacher) query = query.eq("status", "published");
+  const { data, error } = await query;
+  $("lessons-loading").hidden = true;
+  if (error) { console.error("Chargement des leçons", error); setLessonsMessage("Impossible de charger les leçons. Vérifiez les politiques RLS de la table lessons.", "error"); return; }
+  lessonCache = data || [];
+  const classIds = [...new Set(lessonCache.map(x => x.class_id).filter(Boolean))];
+  let classNames = {};
+  if (classIds.length) {
+    const { data: cs } = await supabaseClient.from("classes").select("id,name").in("id", classIds);
+    (cs || []).forEach(c => classNames[c.id] = c.name);
+  }
+  if (!teacher) {
+    const { data: enr, error: enrErr } = await supabaseClient.from("enrollments").select("class_id").eq("student_id", currentUser.id).eq("status", "active");
+    if (enrErr) { setLessonsMessage("Impossible de vérifier vos inscriptions.", "error"); return; }
+    const allowed = new Set((enr || []).map(x => x.class_id));
+    lessonCache = lessonCache.filter(l => allowed.has(l.class_id));
+  }
+  if (!lessonCache.length) { setLessonsMessage(teacher ? "Aucune leçon pour le moment. Utilisez le formulaire pour créer votre premier cours." : "Aucune leçon publiée pour vos classes."); return; }
+  lessonCache.forEach(lesson => {
+    const card = document.createElement("article"); card.className = "class-card";
+    const published = lesson.status === "published";
+    card.innerHTML = `<div class="class-card-top"><div class="class-symbol">▤</div><span class="class-state ${published ? "active" : "inactive"}">${published ? "Publié" : "Brouillon"}</span></div><h3>${escapeHtml(lesson.title || "Leçon sans titre")}</h3><p class="class-description">${escapeHtml(lesson.description || "Aucune description.")}</p><div class="class-meta"><span>${escapeHtml(classNames[lesson.class_id] || "Classe")}</span><span>${escapeHtml(lesson.subject || "Matière non précisée")}</span></div><div class="class-card-actions"><button type="button" class="secondary-button open-lesson">${teacher ? "Gérer la leçon" : "Consulter"}</button></div>`;
+    card.querySelector(".open-lesson").addEventListener("click", () => openLessonReader(lesson)); $("lessons-list").append(card);
+  });
+}
+async function openLessonReader(lesson) {
+  const panel = $("lesson-reader"); panel.hidden = false; panel.innerHTML = '<p>Chargement du contenu…</p>';
+  const { data: pages, error } = await supabaseClient.from("lesson_pages").select("id,title,content,sort_order,is_published,file_path").eq("lesson_id", lesson.id).order("sort_order", {ascending:true});
+  if (error) { panel.innerHTML = '<p class="form-message error">Impossible de charger les pages de cette leçon. Vérifiez les droits RLS sur lesson_pages.</p>'; return; }
+  const visiblePages = currentUser.role === "teacher" ? (pages || []) : (pages || []).filter(p => p.is_published === true);
+  panel.innerHTML = `<div class="admin-users-heading"><div><div class="small-label">${escapeHtml(lesson.subject || "COURS")}</div><h2>${escapeHtml(lesson.title)}</h2><p>${escapeHtml(lesson.description || "")}</p></div><button id="lesson-reader-close" class="secondary-button" type="button">Fermer</button></div>`;
+  panel.querySelector("#lesson-reader-close").addEventListener("click", () => { panel.hidden = true; });
+  if (!visiblePages.length) { const p = document.createElement("p"); p.textContent = "Aucune page publiée pour le moment."; panel.append(p); }
+  visiblePages.forEach((page, i) => { const article = document.createElement("article"); article.className = "lesson-page-card"; const h = document.createElement("h3"); h.textContent = page.title || `Page ${i+1}`; const body = document.createElement("div"); body.className = "lesson-page-content"; body.textContent = page.content || ""; article.append(h, body); panel.append(article); });
+}
+async function createLesson(event) {
+  event.preventDefault(); if (currentUser?.role !== "teacher") return;
+  const class_id = $("lesson-class").value, title = $("lesson-title").value.trim(), content = $("lesson-content").value.trim();
+  if (!class_id || !title || !content) { setLessonsMessage("Choisissez une classe et renseignez le titre et le contenu.", "error"); return; }
+  const publish = $("lesson-publish").checked;
+  setLessonsMessage("Enregistrement de la leçon…");
+  const { data: lesson, error } = await supabaseClient.from("lessons").insert({class_id, teacher_id:currentUser.id, title, description:$ ("lesson-description").value.trim(), subject:$ ("lesson-subject").value.trim() || null, status:publish ? "published" : "draft"}).select("id").single();
+  if (error) { console.error(error); setLessonsMessage(`Création impossible : ${error.message}`, "error"); return; }
+  const { error: pageError } = await supabaseClient.from("lesson_pages").insert({lesson_id:lesson.id, title:"Page 1", content, sort_order:1, is_published:publish});
+  if (pageError) { console.error(pageError); setLessonsMessage(`La leçon a été créée, mais sa première page n’a pas pu être enregistrée : ${pageError.message}`, "error"); return; }
+  $("lesson-create-form").reset(); setLessonsMessage(publish ? "Leçon créée et publiée avec succès." : "Leçon enregistrée comme brouillon.", "success"); await loadLessons();
+}
 
 function setClassesMessage(message = "", type = "") {
   const el = $("classes-message");
@@ -1127,6 +1209,9 @@ $("logout-button").addEventListener("click", async () => {
 });
 
 $("classes-back").addEventListener("click", backToDashboard);
+$("lessons-back").addEventListener("click", () => navigateTo("dashboard"));
+$("lessons-refresh").addEventListener("click", loadLessons);
+$("lesson-create-form").addEventListener("submit", createLesson);
 $("admin-back").addEventListener("click", () => navigateTo("dashboard"));
 $("student-space-back").addEventListener("click", () => navigateTo("dashboard"));
 $("class-detail-back").addEventListener("click", () => navigateTo("classes"));
