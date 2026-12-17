@@ -1,0 +1,2 @@
+[functions.admin-students]
+verify_jwt = true

@@ -30,10 +30,12 @@ function showMessage(message, type = "") {
 function roleLabel(role) {
   if (role === "teacher") return "Espace professeur";
   if (role === "student") return "Espace élève";
+  if (role === "admin") return "Administration";
   return "Compte EduClass";
 }
 
 function modulesForRole(role) {
+  if (role === "admin") return [["♙", "Gestion des élèves", "Créer les comptes et affecter les classes"]];
   if (role === "teacher") {
     return [
       ["▦", "Mes classes", "Créer et gérer vos classes"],
@@ -60,9 +62,9 @@ function renderDashboard(profile, email) {
   $("user-name").textContent = name;
   $("user-role").textContent = roleLabel(role);
   $("user-avatar").textContent = name.charAt(0).toUpperCase();
-  $("dashboard-title").textContent = role === "teacher" ? "Tableau de bord professeur" : "Tableau de bord élève";
+  $("dashboard-title").textContent = role === "admin" ? "Tableau de bord administration" : role === "teacher" ? "Tableau de bord professeur" : "Tableau de bord élève";
   $("dashboard-subtitle").textContent = `Bienvenue ${name}, heureux de vous retrouver.`;
-  $("modules-title").textContent = role === "teacher" ? "Outils pédagogiques" : "Mon espace d’apprentissage";
+  $("modules-title").textContent = role === "admin" ? "Administration de la plateforme" : role === "teacher" ? "Outils pédagogiques" : "Mon espace d’apprentissage";
 
   const grid = $("module-grid");
   grid.replaceChildren();
@@ -70,7 +72,7 @@ function renderDashboard(profile, email) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "module-card";
-    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && title === "Ma classe"));
+    card.disabled = !((role === "teacher" && title === "Mes classes") || (role === "student" && title === "Ma classe") || (role === "admin" && title === "Gestion des élèves"));
     card.setAttribute("aria-label", `${title} — ${description}`);
     const iconEl = document.createElement("div");
     iconEl.className = "module-icon";
@@ -87,6 +89,10 @@ function renderDashboard(profile, email) {
     if (role === "student" && title === "Ma classe") {
       card.disabled = false;
       card.addEventListener("click", openStudentSpace);
+    }
+    if (role === "admin" && title === "Gestion des élèves") {
+      card.disabled = false;
+      card.addEventListener("click", openAdminStudents);
     }
     grid.append(card);
   });
@@ -123,6 +129,8 @@ function openClasses() {
 function backToDashboard() {
   $("classes-view").hidden = true;
   $("class-detail-view").hidden = true;
+  $("student-space-view").hidden = true;
+  $("admin-students-view").hidden = true;
   $("module-grid").hidden = false;
 }
 async function loadClasses() {
@@ -371,34 +379,6 @@ async function loadStudentClasses() {
     $("student-classes-list").append(card);
   });
 }
-async function joinClassWithCode(event) {
-  event.preventDefault();
-  const code = $("student-join-code").value.trim().toUpperCase().replace(/\s+/g, "");
-  if (!/^[A-F0-9]{12}$/.test(code)) {
-    setStudentSpaceMessage("Le code doit contenir exactement 12 caractères hexadécimaux.", "error");
-    return;
-  }
-  const button = $("join-class-button");
-  button.disabled = true;
-  button.querySelector("span").textContent = "Inscription…";
-  setStudentSpaceMessage("");
-  const { data, error } = await supabaseClient.rpc("join_class_with_code", { p_code: code });
-  button.disabled = false;
-  button.querySelector("span").textContent = "Rejoindre la classe";
-  if (error) {
-    console.error("Inscription à la classe :", error);
-    setStudentSpaceMessage("L’inscription a échoué. Vérifiez le code ou réessayez plus tard.", "error");
-    return;
-  }
-  if (!data) {
-    setStudentSpaceMessage("Code invalide, classe désactivée ou trop de tentatives. Vérifiez le code et réessayez plus tard.", "error");
-    return;
-  }
-  $("student-join-code").value = "";
-  setStudentSpaceMessage("Inscription réussie ! Vous avez rejoint la classe.", "success");
-  await loadStudentClasses();
-}
-
 async function loadProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
@@ -410,7 +390,7 @@ async function loadProfile(user) {
     console.error("Erreur de lecture du profil :", error);
     throw new Error("Votre session est active, mais votre profil est inaccessible. Vérifiez les politiques RLS de la table profiles.");
   }
-  if (!data || !["teacher", "student"].includes(data.role)) {
+  if (!data || !["admin", "teacher", "student"].includes(data.role)) {
     throw new Error("Profil EduClass invalide ou rôle non autorisé.");
   }
   return data;
@@ -463,48 +443,6 @@ $("login-form").addEventListener("submit", async (event) => {
   await enterApp(data.session);
 });
 
-$("show-signup").addEventListener("click", () => {
-  $("login-form").hidden = true;
-  $("signup-form").hidden = false;
-  $("auth-message").textContent = "";
-});
-$("show-login").addEventListener("click", () => {
-  $("signup-form").hidden = true;
-  $("login-form").hidden = false;
-  $("signup-message").textContent = "";
-});
-$("signup-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const fullName = $("signup-name").value.trim();
-  const email = $("signup-email").value.trim();
-  const password = $("signup-password").value;
-  const button = $("signup-button");
-  if (!fullName) return;
-  button.disabled = true;
-  button.querySelector("span:first-child").textContent = "Création…";
-  const { data, error } = await supabaseClient.auth.signUp({
-    email,
-    password,
-    options: { data: { full_name: fullName } }
-  });
-  button.disabled = false;
-  button.querySelector("span:first-child").textContent = "Créer mon compte élève";
-  if (error) {
-    $("signup-message").textContent = error.message || "Impossible de créer le compte.";
-    $("signup-message").className = "form-message error";
-    return;
-  }
-  if (data.session?.user) {
-    const { error: profileError } = await supabaseClient.from("profiles")
-      .update({ full_name: fullName }).eq("id", data.session.user.id);
-    if (profileError) console.warn("Mise à jour du nom du profil :", profileError);
-    await enterApp(data.session);
-  } else {
-    $("signup-message").textContent = "Compte créé. Consultez votre e-mail pour confirmer l’inscription, puis connectez-vous.";
-    $("signup-message").className = "form-message success";
-  }
-});
-
 $("toggle-password").addEventListener("click", () => {
   const input = $("password");
   const isPassword = input.type === "password";
@@ -543,8 +481,6 @@ $("logout-button").addEventListener("click", async () => {
 
 $("classes-back").addEventListener("click", backToDashboard);
 $("student-space-back").addEventListener("click", () => { $("student-space-view").hidden = true; $("module-grid").hidden = false; });
-$("join-class-form").addEventListener("submit", joinClassWithCode);
-$("student-join-code").addEventListener("input", () => { $("student-join-code").value = $("student-join-code").value.toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 12); });
 $("class-detail-back").addEventListener("click", () => { $("class-detail-view").hidden = true; $("classes-view").hidden = false; });
 $("create-class-open").addEventListener("click", openCreateClass);
 $("create-class-empty").addEventListener("click", openCreateClass);
@@ -561,6 +497,42 @@ $("copy-join-code").addEventListener("click", async () => {
     $("copy-join-code").querySelector("span").textContent = "Sélectionnez le code pour le copier";
   }
 });
+
+
+function setAdminMessage(message = "", type = "") {
+  const el = $("admin-students-message"); el.textContent = message; el.className = `module-message ${type}`.trim();
+}
+async function callAdminFunction(payload) {
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (!session) throw new Error("Session expirée. Reconnectez-vous.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/admin-students`, {
+    method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.access_token}`, "apikey": SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify(payload)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "La demande a échoué.");
+  return result;
+}
+async function openAdminStudents() {
+  $("module-grid").hidden = true; $("classes-view").hidden = true; $("class-detail-view").hidden = true; $("student-space-view").hidden = true; $("admin-students-view").hidden = false;
+  setAdminMessage("");
+  const select = $("admin-student-class"); select.innerHTML = '<option value="">Chargement…</option>';
+  try {
+    const result = await callAdminFunction({ action: "list_classes" });
+    select.innerHTML = '<option value="">Choisir une classe</option>' + result.classes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+    if (!result.classes.length) setAdminMessage("Aucune classe active ou disponible. Créez d’abord les classes.", "warning");
+  } catch (error) { select.innerHTML = '<option value="">Classes indisponibles</option>'; setAdminMessage(error.message, "error"); }
+}
+$("admin-student-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("admin-student-submit"); button.disabled = true; button.querySelector("span").textContent = "Création…"; setAdminMessage("");
+  try {
+    const result = await callAdminFunction({ action: "create_student", full_name: $("admin-student-name").value.trim(), email: $("admin-student-email").value.trim(), password: $("admin-student-password").value, class_id: $("admin-student-class").value });
+    setAdminMessage(`Compte créé pour ${result.student.full_name}. L’élève est affecté à la classe. Transmettez-lui ses identifiants de connexion de manière sécurisée.`, "success");
+    $("admin-student-form").reset();
+  } catch (error) { setAdminMessage(error.message, "error"); }
+  finally { button.disabled = false; button.querySelector("span").textContent = "Créer le compte élève"; }
+});
+$("admin-back").addEventListener("click", () => { $("admin-students-view").hidden = true; $("module-grid").hidden = false; });
 
 $("year").textContent = new Date().getFullYear();
 

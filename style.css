@@ -212,3 +212,10 @@ button { cursor: pointer; }
 .join-class-panel input:focus{outline:2px solid rgba(14,143,160,.16);border-color:var(--teal)}
 .student-classes-title{margin-top:26px}
 @media(max-width:600px){.join-class-panel{align-items:stretch;flex-direction:column}.join-class-panel button{width:100%;justify-content:center}}
+
+/* Administration des élèves */
+.admin-student-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:16px}
+.admin-student-form input,.admin-student-form select{width:100%;min-height:44px;padding:11px 13px;border:1px solid #dce3ec;border-radius:9px;color:var(--navy);background:#fff;font:500 14px 'DM Sans',sans-serif;letter-spacing:normal;text-transform:none}
+.admin-student-form input:focus,.admin-student-form select:focus{outline:2px solid rgba(14,143,160,.16);border-color:var(--teal)}
+.admin-student-form button{min-height:44px;justify-content:center}
+@media(max-width:600px){.admin-student-form{grid-template-columns:1fr}.admin-student-form button{width:100%}}
