@@ -53,3 +53,8 @@ Mise à jour sécurité classes :
 - Seul le profil role=teacher ET is_admin=true peut créer une classe.
 - Les professeurs ordinaires peuvent consulter les classes auxquelles ils ont accès, sans boutons de création/modification dans l'interface.
 - EduClass est actuellement une application monopage (SPA) : les vues changent sans changer l'URL. Les modules non encore développés restent indisponibles.
+
+MISE À JOUR V2.3 — ROUTING
+Consulter README_V2_3_ROUTING.txt pour le système de navigation par URL.
+Les routes utilisent #/ (ex. #/classes) afin de fonctionner directement avec GitHub Pages.
+Le cache du Service Worker a été versionné pour charger les nouveaux fichiers.

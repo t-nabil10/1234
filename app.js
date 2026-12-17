@@ -21,6 +21,56 @@ function showView(viewName) {
   });
 }
 
+// Navigation EduClass : hash routing compatible avec GitHub Pages.
+// Les URLs restent rechargeables et partageables sans configuration serveur.
+let routingReady = false;
+let applyingRoute = false;
+function navigateTo(route, replace = false) {
+  const hash = `#/${String(route || "dashboard").replace(/^\/+|\/+$/g, "")}`;
+  if (window.location.hash === hash) {
+    applyCurrentRoute();
+    return;
+  }
+  if (replace) history.replaceState(null, "", hash);
+  else history.pushState(null, "", hash);
+  applyCurrentRoute();
+}
+function currentRoute() {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  return raw ? raw.split("/").map(part => decodeURIComponent(part)) : ["dashboard"];
+}
+function hideDashboardSections() {
+  ["module-grid", "classes-view", "class-detail-view", "student-space-view", "admin-view"].forEach(id => {
+    const el = $(id);
+    if (el) el.hidden = true;
+  });
+}
+async function applyCurrentRoute() {
+  if (!routingReady || applyingRoute || !currentUser) return;
+  applyingRoute = true;
+  try {
+    const [section, detailId] = currentRoute();
+    hideDashboardSections();
+    if (section === "classes" && currentUser.role === "teacher") {
+      if (detailId) {
+        await loadClasses();
+        await openClassDetails(detailId);
+      } else {
+        openClasses();
+      }
+    } else if (section === "admin" && currentUser.isAdmin) {
+      await openAdmin();
+    } else if (section === "student" && currentUser.role === "student") {
+      openStudentSpace();
+    } else {
+      $("module-grid").hidden = false;
+      if (section !== "dashboard") navigateTo("dashboard", true);
+    }
+  } finally {
+    applyingRoute = false;
+  }
+}
+
 function showMessage(message, type = "") {
   const box = $("auth-message");
   box.textContent = message;
@@ -81,9 +131,9 @@ function renderDashboard(profile, email) {
     const descEl = document.createElement("p");
     descEl.textContent = description;
     card.append(iconEl, titleEl, descEl);
-    if (role === "teacher" && title === "Mes classes") card.addEventListener("click", openClasses);
-    if (role === "student" && title === "Ma classe") card.addEventListener("click", openStudentSpace);
-    if (isAdmin && title === "Administration") card.addEventListener("click", openAdmin);
+    if (role === "teacher" && title === "Mes classes") card.addEventListener("click", () => navigateTo("classes"));
+    if (role === "student" && title === "Ma classe") card.addEventListener("click", () => navigateTo("student"));
+    if (isAdmin && title === "Administration") card.addEventListener("click", () => navigateTo("admin"));
     grid.append(card);
   });
 }
@@ -124,9 +174,7 @@ function openClasses() {
   loadClasses();
 }
 function backToDashboard() {
-  $("classes-view").hidden = true;
-  $("class-detail-view").hidden = true;
-  $("module-grid").hidden = false;
+  navigateTo("dashboard");
 }
 async function loadClasses() {
   $("classes-loading").hidden = false;
@@ -167,7 +215,7 @@ async function loadClasses() {
       <p class="class-description">${escapeHtml(item.description || "Aucune description renseignée.")}</p>
       <div class="class-meta"><span>♧ ${counts[item.id] || 0} élève(s)</span><span>Créée le ${formatDate(item.created_at)}</span></div>
       <div class="class-card-actions"><button type="button" class="secondary-button detail-class">Voir la classe</button>${currentUser?.isAdmin ? '<button type="button" class="more-button" aria-label="Modifier la classe">✎</button>' : ''}</div>`;
-    card.querySelector(".detail-class").addEventListener("click", () => openClassDetails(item.id));
+    card.querySelector(".detail-class").addEventListener("click", () => navigateTo(`classes/${item.id}`));
     const editButton = card.querySelector(".more-button");
     if (editButton && currentUser?.isAdmin) editButton.addEventListener("click", () => openEditClass(item));
     list.append(card);
@@ -278,8 +326,7 @@ async function deleteClass(item) {
     alert("Impossible de supprimer cette classe. Vérifiez les règles RLS et les contraintes liées aux inscriptions, devoirs et cours.");
     return;
   }
-  $("class-detail-view").hidden = true;
-  $("classes-view").hidden = false;
+  navigateTo("classes");
   await loadClasses();
   setClassesMessage("La classe a été supprimée.", "success");
 }
@@ -303,6 +350,7 @@ function setStudentSpaceMessage(message = "", type = "") {
   el.className = `module-message ${type}`.trim();
 }
 function openStudentSpace() {
+  if (currentUser?.role !== "student") return;
   $("admin-view").hidden = true;
   $("module-grid").hidden = true;
   $("classes-view").hidden = true;
@@ -353,6 +401,7 @@ function setAdminMessage(message = "", type = "") {
 }
 
 async function openAdmin() {
+  if (currentUser?.isAdmin !== true) return;
   $("module-grid").hidden = true;
   $("classes-view").hidden = true;
   $("class-detail-view").hidden = true;
@@ -471,6 +520,8 @@ async function enterApp(session) {
     }
     renderDashboard(profile, session.user.email);
     showView("dashboard");
+    routingReady = true;
+    await applyCurrentRoute();
   } catch (error) {
     console.error(error);
     await supabaseClient.auth.signOut();
@@ -533,14 +584,16 @@ $("logout-button").addEventListener("click", async () => {
     return;
   }
   $("password").value = "";
+  routingReady = false;
+  history.replaceState(null, "", window.location.pathname + window.location.search);
   showView("auth");
   showMessage("Vous êtes déconnecté.", "success");
 });
 
 $("classes-back").addEventListener("click", backToDashboard);
-$("admin-back").addEventListener("click", () => { $("admin-view").hidden = true; $("module-grid").hidden = false; });
-$("student-space-back").addEventListener("click", () => { $("student-space-view").hidden = true; $("module-grid").hidden = false; });
-$("class-detail-back").addEventListener("click", () => { $("class-detail-view").hidden = true; $("classes-view").hidden = false; });
+$("admin-back").addEventListener("click", () => navigateTo("dashboard"));
+$("student-space-back").addEventListener("click", () => navigateTo("dashboard"));
+$("class-detail-back").addEventListener("click", () => navigateTo("classes"));
 $("create-class-open").addEventListener("click", openCreateClass);
 $("create-class-empty").addEventListener("click", openCreateClass);
 $("class-modal-close").addEventListener("click", closeClassModal);
@@ -549,6 +602,9 @@ $("class-form").addEventListener("submit", saveClass);
 
 
 $("year").textContent = new Date().getFullYear();
+
+window.addEventListener("hashchange", applyCurrentRoute);
+window.addEventListener("popstate", applyCurrentRoute);
 
 async function initializeApp() {
   showView("loading");
@@ -564,7 +620,10 @@ async function initializeApp() {
 
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
+    routingReady = false;
+    currentUser = null;
     showView("auth");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
   }
 });
 
