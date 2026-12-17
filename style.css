@@ -247,3 +247,9 @@ button { cursor: pointer; }
 .admin-user-edit input{display:block;margin-top:5px}
 .admin-user-edit button{flex-shrink:0;padding:10px 12px}
 @media(max-width:650px){.admin-users-list{grid-template-columns:1fr}.admin-user-filters{grid-template-columns:1fr}.admin-stats{gap:7px}.admin-stats article{padding:12px}.admin-stats span{font-size:10px}.admin-stats strong{font-size:21px}.admin-users-heading{align-items:flex-start;flex-direction:column}}
+
+.admin-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.admin-user-actions button{padding:9px 12px;font:600 12px 'DM Sans',sans-serif;border-radius:9px;cursor:pointer}
+.danger-button{border:1px solid #f0c5c5;background:#fff5f5;color:#b42318}
+.danger-button:hover{background:#feecec}
+.admin-suspended-label{display:inline-flex;align-items:center;margin:-4px 0 12px;padding:5px 9px;border-radius:999px;background:#fff1e8;color:#a44312;font-size:11px;font-weight:700}

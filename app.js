@@ -469,6 +469,9 @@ function renderAdminUsers() {
     identity.append(name, username);
     const roleBadge = document.createElement("span"); roleBadge.className = `admin-role-badge ${user.role}`; roleBadge.textContent = user.role === "teacher" ? (user.is_admin ? "Administrateur" : "Professeur") : "Élève";
     top.append(identity, roleBadge); card.append(top);
+    if (user.is_suspended) {
+      const suspended = document.createElement("div"); suspended.className = "admin-suspended-label"; suspended.textContent = "Compte suspendu"; card.append(suspended);
+    }
     const edit = document.createElement("form"); edit.className = "admin-user-edit";
     const label = document.createElement("label"); label.textContent = "Nom complet";
     const input = document.createElement("input"); input.type = "text"; input.maxLength = 100; input.required = true; input.value = user.full_name || ""; input.setAttribute("aria-label", `Nom complet de ${user.username || user.id}`);
@@ -490,8 +493,51 @@ function renderAdminUsers() {
       user.full_name = full_name; name.textContent = full_name;
       setAdminUsersMessage("Nom du compte mis à jour.", "success");
     });
-    card.append(edit); list.append(card);
+    card.append(edit);
+
+    const actions = document.createElement("div"); actions.className = "admin-user-actions";
+    if (user.role === "student") {
+      const suspend = document.createElement("button");
+      suspend.type = "button"; suspend.className = "secondary-button";
+      suspend.textContent = user.is_suspended ? "Réactiver" : "Suspendre";
+      suspend.addEventListener("click", () => manageAdminUser(user, user.is_suspended ? "restore" : "suspend"));
+      actions.append(suspend);
+    }
+    if (!user.is_admin && user.id !== currentUser?.id) {
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "danger-button"; remove.textContent = "Supprimer";
+      remove.addEventListener("click", () => manageAdminUser(user, "delete"));
+      actions.append(remove);
+    }
+    if (actions.childElementCount) card.append(actions);
+    list.append(card);
   });
+}
+async function manageAdminUser(user, action) {
+  if (currentUser?.isAdmin !== true) return;
+  const label = user.full_name || user.username || "ce compte";
+  const prompt = action === "delete"
+    ? `Supprimer définitivement le compte ${label} ? Cette opération est irréversible.`
+    : action === "suspend"
+      ? `Suspendre le compte élève ${label} ? Il ne pourra plus se connecter.`
+      : `Réactiver le compte élève ${label} ? Il pourra de nouveau se connecter.`;
+  if (!window.confirm(prompt)) return;
+  setAdminUsersMessage(action === "delete" ? "Suppression en cours…" : "Mise à jour du compte…");
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (sessionError || !accessToken) {
+    setAdminUsersMessage("Session expirée. Reconnectez-vous.", "error"); return;
+  }
+  const { data, error } = await supabaseClient.functions.invoke("manage-user", {
+    body: { action, user_id: user.id },
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if (error || data?.error) {
+    console.error("Gestion du compte :", error || data?.error);
+    setAdminUsersMessage(data?.error || error?.message || "Opération impossible.", "error"); return;
+  }
+  setAdminUsersMessage(action === "delete" ? "Compte supprimé." : action === "suspend" ? "Compte élève suspendu." : "Compte élève réactivé.", "success");
+  await loadAdminUsers();
 }
 async function loadAdminUsers() {
   if (currentUser?.isAdmin !== true) return;
@@ -499,7 +545,7 @@ async function loadAdminUsers() {
   if (list) list.innerHTML = '<div class="classes-loading"><span>Chargement des comptes…</span></div>';
   setAdminUsersMessage();
   const { data, error } = await supabaseClient.from("profiles")
-    .select("id,full_name,role,username,is_admin")
+    .select("id,full_name,role,username,is_admin,is_suspended")
     .in("role", ["teacher", "student"]).order("role").order("full_name");
   if (error) {
     console.error("Chargement des comptes :", error);
