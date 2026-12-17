@@ -103,6 +103,42 @@ function modulesForRole(role, isAdmin = false) {
   return modules;
 }
 
+function renderProfileSummary(profile) {
+  const panel = $("profile-summary");
+  if (!panel) return;
+  panel.replaceChildren();
+  const title = document.createElement("h2");
+  title.className = "profile-summary-title";
+  title.textContent = "Mes informations";
+  const grid = document.createElement("div");
+  grid.className = "profile-summary-grid";
+  const addItem = (label, value) => {
+    const item = document.createElement("div");
+    item.className = "profile-summary-item";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value || "Non renseigné";
+    item.append(caption, strong);
+    grid.append(item);
+  };
+  if (profile.username) addItem("Nom d’utilisateur", profile.username);
+  if (profile.role === "teacher") {
+    const subjects = Array.isArray(profile.subjects) ? profile.subjects.filter(Boolean) : [];
+    addItem("Matières enseignées", subjects.length ? subjects.join(" · ") : "Aucune matière renseignée");
+  } else if (profile.role === "student") {
+    const age = calculateAge(profile.birth_date);
+    const birthDate = profile.birth_date
+      ? new Date(`${profile.birth_date}T00:00:00`).toLocaleDateString("fr-FR")
+      : "Non renseignée";
+    addItem("Date de naissance", birthDate);
+    addItem("Âge", age === null ? "Non renseigné" : `${age} ans`);
+    addItem("Genre", profile.gender === "male" ? "Masculin" : profile.gender === "female" ? "Féminin" : "Non renseigné");
+  }
+  panel.append(title, grid);
+  panel.hidden = false;
+}
+
 function renderDashboard(profile, email) {
   const name = profile.full_name?.trim() || email || "Utilisateur";
   const role = profile.role;
@@ -111,6 +147,7 @@ function renderDashboard(profile, email) {
   $("user-name").textContent = name;
   $("user-role").textContent = roleLabel(role, isAdmin);
   $("user-avatar").textContent = name.charAt(0).toUpperCase();
+  renderProfileSummary(profile);
   $("dashboard-title").textContent = isAdmin ? "Tableau de bord administrateur" : (role === "teacher" ? "Tableau de bord professeur" : "Tableau de bord élève");
   $("dashboard-subtitle").textContent = `Bienvenue ${name}, heureux de vous retrouver.`;
   $("modules-title").textContent = isAdmin ? "Administration et outils pédagogiques" : (role === "teacher" ? "Outils pédagogiques" : "Mon espace d’apprentissage");
@@ -876,7 +913,7 @@ $("admin-create-user-form").addEventListener("submit", async (event) => {
 async function loadProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, full_name, role, avatar_url, is_admin, username, is_suspended")
+    .select("id, full_name, role, avatar_url, is_admin, username, is_suspended, subjects, birth_date, gender")
     .eq("id", user.id)
     .single();
 
