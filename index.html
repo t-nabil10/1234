@@ -48,8 +48,8 @@
           </div>
 
           <form id="login-form">
-            <label for="email">Adresse e-mail</label>
-            <input id="email" name="email" type="email" placeholder="exemple@email.com" autocomplete="username" required>
+            <label for="email">Adresse e-mail ou nom d’utilisateur</label>
+            <input id="email" name="login" type="text" placeholder="admin@email.com ou username" autocomplete="username" required>
 
             <div class="password-label">
               <label for="password">Mot de passe</label>
@@ -63,7 +63,7 @@
             <button id="forgot-password" class="forgot-button" type="button">Mot de passe oublié ?</button>
             <div id="auth-message" class="form-message" role="status" aria-live="polite"></div>
           </form>
-          <div class="auth-switch"><span>Les comptes élèves sont créés par l’administration.</span></div>
+          <p class="auth-hint">Les comptes professeurs et élèves sont créés par l’administrateur.</p>
           <div class="secure-note"><span>🔒</span> Connexion sécurisée par Supabase</div>
         </div>
       </section>
@@ -114,31 +114,36 @@
 
         <section id="student-space-view" class="classes-view" hidden>
           <div class="module-toolbar"><button id="student-space-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
-          <div class="classes-heading"><div><div class="small-label">ESPACE ÉLÈVE</div><h2>Ma classe</h2><p>Retrouvez les classes auxquelles l’administration vous a affecté.</p></div></div>
+          <div class="classes-heading"><div><div class="small-label">ESPACE ÉLÈVE</div><h2>Ma classe</h2><p>Les classes auxquelles l’administrateur vous a affecté apparaissent ici.</p></div></div>
           <div id="student-space-message" class="module-message" role="status" aria-live="polite"></div>
           <div class="section-title student-classes-title"><div><h2>Mes classes</h2><p>Les classes auxquelles vous êtes inscrit.</p></div></div>
           <div id="student-classes-loading" class="classes-loading" hidden><div class="loader"></div><span>Chargement…</span></div>
           <div id="student-classes-list" class="classes-grid"></div>
-          <div id="student-classes-empty" class="empty-state" hidden><div class="empty-icon">▦</div><h3>Aucune classe rejointe</h3><p>Saisissez le code d’inscription reçu de votre professeur.</p></div>
+          <div id="student-classes-empty" class="empty-state" hidden><div class="empty-icon">▦</div><h3>Aucune classe affectée</h3><p>Contactez votre établissement ou votre professeur.</p></div>
         </section>
 
-        <section id="admin-students-view" class="classes-view" hidden>
+        <section id="admin-view" class="classes-view" hidden>
           <div class="module-toolbar"><button id="admin-back" class="text-button" type="button">← Retour au tableau de bord</button></div>
-          <div class="classes-heading"><div><div class="small-label">ADMINISTRATION</div><h2>Gestion des élèves</h2><p>Créez les comptes et affectez directement les élèves à leurs classes.</p></div></div>
-          <form id="admin-student-form" class="join-class-panel admin-student-form">
-            <div><label for="admin-student-name">Nom et prénom</label><input id="admin-student-name" type="text" maxlength="100" autocomplete="name" required></div>
-            <div><label for="admin-student-email">Adresse e-mail</label><input id="admin-student-email" type="email" autocomplete="email" required></div>
-            <div><label for="admin-student-password">Mot de passe initial</label><input id="admin-student-password" type="password" minlength="8" autocomplete="new-password" required></div>
-            <div><label for="admin-student-class">Classe</label><select id="admin-student-class" required><option value="">Chargement des classes…</option></select></div>
-            <button id="admin-student-submit" class="primary-button compact-button" type="submit"><span>Créer le compte élève</span></button>
+          <div class="classes-heading"><div><div class="small-label">ADMINISTRATION</div><h2>Créer un compte</h2><p>Créez les comptes des professeurs et des élèves. Aucun e-mail personnel n’est demandé.</p></div></div>
+          <form id="admin-create-user-form" class="modal-card admin-form">
+            <label for="new-user-role">Type de compte</label>
+            <select id="new-user-role" required><option value="student">Élève</option><option value="teacher">Professeur</option></select>
+            <label for="new-user-name">Nom complet</label>
+            <input id="new-user-name" type="text" maxlength="100" placeholder="Nom et prénom" required>
+            <label for="new-username">Nom d’utilisateur</label>
+            <input id="new-username" type="text" minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" placeholder="ex. yassine102" autocomplete="off" required>
+            <label for="new-user-password">Mot de passe initial</label>
+            <input id="new-user-password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required>
+            <div id="new-user-class-wrap"><label for="new-user-class">Affecter à une classe</label><select id="new-user-class"><option value="">Chargement des classes…</option></select></div>
+            <div id="admin-create-message" class="form-message" role="status" aria-live="polite"></div>
+            <button id="admin-create-button" class="primary-button" type="submit"><span>Créer le compte</span><span aria-hidden="true">→</span></button>
           </form>
-          <div id="admin-students-message" class="module-message" role="status" aria-live="polite"></div>
-          <div class="notice-card"><div class="notice-symbol">🔐</div><div><strong>Création sécurisée</strong><p>Le compte est créé côté serveur. La clé secrète Supabase n’est jamais exposée dans le navigateur.</p></div></div>
+          <div class="notice-card"><div class="notice-symbol">🔐</div><div><strong>Identifiants de connexion</strong><p>Le professeur ou l’élève se connectera avec son nom d’utilisateur et le mot de passe que vous lui communiquez. Conservez ces identifiants en lieu sûr.</p></div></div>
         </section>
 
         <div id="class-modal" class="modal-backdrop" hidden>
           <form id="class-form" class="modal-card">
-            <div class="modal-heading"><div><div class="small-label">NOUVEL ESPACE</div><h2 id="class-modal-title">Créer une classe</h2><p>Les élèves pourront rejoindre cette classe avec un code. Vous pourrez désactiver ou supprimer la classe depuis ses détails.</p></div><button id="class-modal-close" class="icon-button" type="button" aria-label="Fermer">×</button></div>
+            <div class="modal-heading"><div><div class="small-label">NOUVEL ESPACE</div><h2 id="class-modal-title">Créer une classe</h2><p>Vous pourrez affecter les élèves à cette classe depuis le module Administration.</p></div><button id="class-modal-close" class="icon-button" type="button" aria-label="Fermer">×</button></div>
             <label for="class-name">Nom de la classe</label>
             <input id="class-name" maxlength="80" placeholder="Ex. : 2BAC Sciences Économiques" required>
             <label for="class-description">Description <span>(facultatif)</span></label>
@@ -147,9 +152,7 @@
             <div class="modal-actions"><button id="class-cancel" class="secondary-button" type="button">Annuler</button><button id="class-save" class="primary-button" type="submit"><span>Créer la classe</span></button></div>
           </form>
         </div>
-        <div id="join-code-modal" class="modal-backdrop" hidden>
-          <div class="modal-card code-modal"><button id="join-code-close" class="icon-button modal-x" type="button" aria-label="Fermer">×</button><div class="success-mark">✓</div><div class="small-label">CLASSE CRÉÉE</div><h2>Votre code d’inscription</h2><p>Communiquez ce code à vos élèves. Il ne sera plus affiché intégralement après fermeture.</p><div id="new-join-code" class="join-code"></div><button id="copy-join-code" class="primary-button" type="button"><span>Copier le code</span></button></div>
-        </div>
+
         <div class="notice-card">
           <div class="notice-symbol">✦</div>
           <div><strong>Bienvenue dans EduClass</strong><p>La connexion à Supabase est en place. Nous allons maintenant construire les modules de votre espace.</p></div>

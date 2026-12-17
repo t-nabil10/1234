@@ -1,0 +1,121 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    console.error("Configuration serveur manquante.");
+    return json({ error: "Configuration serveur incomplète." }, 500);
+  }
+
+  const authorization = req.headers.get("Authorization") || "";
+  const token = authorization.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return json({ error: "Authentification requise." }, 401);
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: authData, error: authError } = await adminClient.auth.getUser(token);
+  if (authError || !authData.user) return json({ error: "Session invalide. Reconnectez-vous." }, 401);
+
+  const { data: callerProfile, error: callerError } = await adminClient
+    .from("profiles")
+    .select("is_admin,role")
+    .eq("id", authData.user.id)
+    .single();
+
+  if (callerError || (callerProfile?.is_admin !== true || callerProfile?.role !== "teacher")) {
+    return json({ error: "Seul l’administrateur peut créer des comptes." }, 403);
+  }
+
+  let body: { role?: string; full_name?: string; username?: string; password?: string; class_id?: string | null };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Données invalides." }, 400);
+  }
+
+  const role = body.role;
+  const fullName = String(body.full_name || "").trim();
+  const username = String(body.username || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  const classId = body.class_id || null;
+
+  if (role !== "teacher" && role !== "student") return json({ error: "Type de compte invalide." }, 400);
+  if (fullName.length < 2 || fullName.length > 100) return json({ error: "Saisissez un nom complet valide." }, 400);
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+    return json({ error: "Le nom utilisateur doit contenir 3 à 30 caractères (lettres, chiffres, point, tiret ou underscore)." }, 400);
+  }
+  if (password.length < 8 || password.length > 72) return json({ error: "Le mot de passe doit contenir entre 8 et 72 caractères." }, 400);
+  if (role === "student" && !classId) return json({ error: "Choisissez une classe pour cet élève." }, 400);
+
+  if (role === "student") {
+    const { data: classRow, error: classError } = await adminClient
+      .from("classes")
+      .select("id,is_active")
+      .eq("id", classId)
+      .maybeSingle();
+    if (classError || !classRow || classRow.is_active !== true) {
+      return json({ error: "Classe introuvable ou désactivée." }, 400);
+    }
+  }
+
+  // Adresse technique interne uniquement : aucun e-mail personnel n'est demandé.
+  const internalEmail = `${username}@educlass.invalid`;
+  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+    email: internalEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName, username, account_role: role },
+  });
+
+  if (createError || !created.user) {
+    const message = createError?.message || "Création du compte impossible.";
+    const friendly = /already|registered|exists/i.test(message)
+      ? "Ce nom d’utilisateur est déjà utilisé. Choisissez-en un autre."
+      : "Impossible de créer ce compte. Vérifiez les informations et réessayez.";
+    return json({ error: friendly }, 400);
+  }
+
+  const userId = created.user.id;
+  const { error: profileError } = await adminClient
+    .from("profiles")
+    .update({ full_name: fullName, role, username, is_admin: false })
+    .eq("id", userId);
+
+  if (profileError) {
+    await adminClient.auth.admin.deleteUser(userId);
+    console.error("Mise à jour du profil échouée:", profileError.message);
+    return json({ error: "Le profil n’a pas pu être finalisé. Aucun compte incomplet n’a été conservé." }, 500);
+  }
+
+  if (role === "student") {
+    const { error: enrollmentError } = await adminClient
+      .from("enrollments")
+      .insert({ class_id: classId, student_id: userId, status: "active" });
+
+    if (enrollmentError) {
+      await adminClient.auth.admin.deleteUser(userId);
+      console.error("Affectation de l’élève échouée:", enrollmentError.message);
+      return json({ error: "L’élève n’a pas pu être affecté à cette classe. Aucun compte incomplet n’a été conservé." }, 500);
+    }
+  }
+
+  return json({ success: true, user_id: userId, username, role });
+});

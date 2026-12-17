@@ -1,15 +1,26 @@
-EduClass V2 — Administration des élèves
+EDUCLASS — VERSION ADMIN + USERNAME
 
-Cette version remplace l'inscription autonome par une gestion centralisée :
-- L'Admin crée les comptes élèves et les affecte aux classes.
-- Les élèves se connectent avec leurs identifiants, sans inscription autonome ni code de classe.
-- Les professeurs conservent leur espace « Mes classes » et voient les élèves inscrits dans leurs propres classes.
+Cette version met en place le modèle suivant :
+- Administrateur : connexion avec son véritable e-mail et son mot de passe.
+- Professeurs : comptes créés par l’Admin, connexion avec username + mot de passe.
+- Élèves : comptes créés par l’Admin, connexion avec username + mot de passe.
+- Aucun e-mail personnel n’est demandé aux professeurs ou aux élèves.
+- L’Admin conserve aussi son rôle de professeur et peut gérer ses propres classes.
+- Un élève est affecté à une classe active dès la création de son compte.
+- L’inscription publique et l’adhésion autonome par code ne sont plus proposées dans l’interface.
 
-Fichiers principaux :
-- index.html, style.css, app.js : application web
-- supabase/functions/admin-students/index.ts : création sécurisée des comptes et affectation
-- SQL_admin_role.sql : activation du rôle admin et attribution initiale
-- README_ADMIN.txt : procédure de configuration et de déploiement
+FICHIERS IMPORTANTS
+- SQL_admin_username_auth.sql : migration SQL et promotion du compte Admin.
+- README_ADMIN_USERNAME.txt : procédure complète d’installation.
+- supabase/functions/create-user/index.ts : fonction serveur de création des comptes.
+- index.html, app.js, style.css, service-worker.js : interface mise à jour.
 
-IMPORTANT : déployer la fonction Edge et exécuter SQL_admin_role.sql avant de tester le module Admin.
-Ne jamais placer la clé service_role dans le navigateur ou dans le dépôt GitHub.
+INSTALLATION
+Suivre intégralement README_ADMIN_USERNAME.txt dans l’ordre :
+1. Exécuter le SQL dans Supabase SQL Editor.
+2. Déployer la fonction Edge create-user avec Supabase CLI.
+3. Désactiver les inscriptions publiques dans Supabase Authentication.
+4. Déployer les fichiers du site et vider le cache navigateur.
+
+SÉCURITÉ
+La clé service_role n’est jamais intégrée au navigateur. Elle est utilisée uniquement par la fonction Edge côté serveur. Ne publiez jamais cette clé dans GitHub ou dans les fichiers du site.
