@@ -262,7 +262,7 @@ async function createLesson(event) {
   setLessonsMessage("Enregistrement de la leçon…");
   const { data: lesson, error } = await supabaseClient.from("lessons").insert({class_id, teacher_id:currentUser.id, title, description:$("lesson-description").value.trim(), subject:$("lesson-subject").value.trim() || null, status:publish ? "published" : "draft"}).select("id").single();
   if (error) { console.error(error); setLessonsMessage(`Création impossible : ${error.message}`, "error"); return; }
-  const { error: pageError } = await supabaseClient.from("lesson_pages").insert({lesson_id:lesson.id, title:"Page 1", position:1, content_type:"text", content_html:content, is_published:publish});
+  const { error: pageError } = await supabaseClient.from("lesson_pages").insert({lesson_id:lesson.id, title:"Page 1", position:1, content_type:"editor", content_html:content, file_path:null, is_published:publish});
   if (pageError) { console.error(pageError); setLessonsMessage(`La leçon a été créée, mais sa première page n’a pas pu être enregistrée : ${pageError.message}`, "error"); return; }
   $("lesson-create-form").reset(); setLessonsMessage(publish ? "Leçon créée et publiée avec succès." : "Leçon enregistrée comme brouillon.", "success"); await loadLessons();
 }
